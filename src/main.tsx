@@ -8,6 +8,9 @@ appliquerTheme(themeChoisi());
 appliquerFond();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => appliquerTheme(themeChoisi()));
 
+// Demande à garder les données même si l'appareil manque de place.
+navigator.storage?.persist?.().catch(() => {});
+
 render(<App />, document.getElementById('app')!);
 
 // Hors ligne : le service worker garde l'appli en cache (seulement une fois publiée).

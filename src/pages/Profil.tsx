@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
-import { db, ecrireProfil, signaler } from '../lib/db';
+import { ecrireProfil } from '../lib/db';
+import { exporterDonnees, restaurerDonnees } from '../lib/sauvegarde';
 import { PROFIL_DEFAUT, objectifsCourants } from '../lib/etat';
 import { importerCSVHevy } from '../lib/import';
 import { calculerObjectifs } from '../lib/objectifs';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
 import { changerFond } from '../lib/fond';
-import { CLE_REGLAGES, MODELES_CLAUDE, MODELE_GEMINI_DEFAUT, ecrireReglagesIA, lireReglagesIA, verifierCle, type ReglagesIA } from '../lib/photoIA';
+import { MODELES_CLAUDE, MODELE_GEMINI_DEFAUT, ecrireReglagesIA, lireReglagesIA, verifierCle, type ReglagesIA } from '../lib/photoIA';
 
-const enTexte = (b: Blob) => new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.readAsDataURL(b); });
 
 export function Profil() {
   const d = useDonnees(objectifsCourants);
@@ -41,18 +41,7 @@ export function Profil() {
   }
 
   async function exporter() {
-    const base = await db();
-    const data = {
-      version: 1, exporteLe: new Date().toISOString(),
-      kv: Object.fromEntries(await Promise.all((await base.getAllKeys('kv')).map(async (k) => [k, await base.get('kv', k)]))),
-      aliments: await base.getAll('aliments'), entrees: await base.getAll('entrees'), seances: await base.getAll('seances'),
-      routines: await base.getAll('routines'), pesees: await base.getAll('pesees'),
-      // Les photos de recettes sont converties en texte pour tenir dans le fichier.
-      recettes: await Promise.all((await base.getAll('recettes')).map(async (r) => ({ ...r, photo: r.photo ? await enTexte(r.photo) : undefined }))),
-    };
-    delete (data.kv as Record<string, unknown>).fond;
-    delete (data.kv as Record<string, unknown>)[CLE_REGLAGES]; // la clé API ne sort jamais de l'appareil
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(await exporterDonnees())], { type: 'application/json' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: `forme-sauvegarde-${new Date().toISOString().slice(0, 10)}.json` });
     a.click();
     URL.revokeObjectURL(url);
@@ -60,21 +49,7 @@ export function Profil() {
 
   async function restaurer(f: File) {
     try {
-      const data = JSON.parse(await f.text());
-      const base = await db();
-      for (const [k, v] of Object.entries(data.kv ?? {})) if (k !== CLE_REGLAGES) await base.put('kv', v, k);
-      for (const r of data.recettes ?? []) {
-        const exist = await base.get('recettes', r.id);
-        if (!exist || exist.maj <= r.maj) await base.put('recettes', { ...r, photo: r.photo ? await (await fetch(r.photo)).blob() : undefined });
-      }
-      for (const store of ['aliments', 'entrees', 'seances', 'routines', 'pesees'] as const) {
-        for (const x of data[store] ?? []) {
-          const cle = store === 'pesees' ? x.date : x.id;
-          const exist = await base.get(store, cle);
-          if (!exist || (exist.maj ?? 0) <= (x.maj ?? 0)) await base.put(store, x);
-        }
-      }
-      signaler();
+      await restaurerDonnees(JSON.parse(await f.text()));
       setMsg('Sauvegarde restaurée (les données les plus récentes ont été gardées).');
       setP(null);
     } catch { setMsg('Fichier de sauvegarde illisible.'); }

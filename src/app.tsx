@@ -1,5 +1,7 @@
+import { Component, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { chargerDonneesDeDepart } from './lib/import';
+import { chargerPaquetPerso } from './lib/sauvegarde';
 import { ajusterSiBesoin } from './lib/etat';
 import { BarreCote, Nav, useDonnees, useRoute } from './ui/base';
 import { lireProfil } from './lib/db';
@@ -19,7 +21,7 @@ export function App() {
   const { morceaux, params } = useRoute();
   const [pret, setPret] = useState(false);
   const profil = useDonnees(lireProfil);
-  useEffect(() => { chargerDonneesDeDepart().then(ajusterSiBesoin).finally(() => setPret(true)); }, []);
+  useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(ajusterSiBesoin).catch(() => {}).finally(() => setPret(true)); }, []);
   if (!pret) return null;
 
   const [a, b, c, d] = morceaux;
@@ -45,9 +47,44 @@ export function App() {
   }
   return (
     <>
-      <main class={`app${onglet ? '' : ' sans-nav'}${a === undefined ? ' large' : ''}`}>{page}</main>
+      <main class={`app${onglet ? '' : ' sans-nav'}${a === undefined ? ' large' : ''}`}>
+        {a === undefined && <Installer />}
+        <Protection cle={morceaux.join('/')}>{page}</Protection>
+      </main>
       {onglet && <Nav actif={onglet} />}
       <BarreCote actif={onglet} initiales={(profil?.prenom || 'Moi').slice(0, 2).toUpperCase()} />
     </>
+  );
+}
+
+/** Si un écran plante, on affiche un message au lieu d'une page blanche ; les données ne sont pas touchées. */
+class Protection extends Component<{ cle: string; children: ComponentChildren }, { erreur: boolean }> {
+  state = { erreur: false };
+  componentDidCatch() { this.setState({ erreur: true }); }
+  componentDidUpdate(avant: { cle: string }) { if (avant.cle !== this.props.cle && this.state.erreur) this.setState({ erreur: false }); }
+  render() {
+    if (!this.state.erreur) return this.props.children;
+    return (
+      <section class="card col" style="margin-top:40px">
+        <h2>Petit souci sur cet écran</h2>
+        <div class="muted petit">Tes données sont intactes. Recharge l’appli pour continuer.</div>
+        <button class="btn" onClick={() => location.reload()}>Recharger</button>
+        <a class="btn contour" href="#/">Retour à l’accueil</a>
+      </section>
+    );
+  }
+}
+
+/** Dans Safari sur iPhone : rappel pour installer l'appli (plein écran, hors ligne). */
+function Installer() {
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const installee = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
+  const [vu, setVu] = useState(localStorage.getItem('installer-vu') === '1');
+  if (!iphone || installee || vu) return null;
+  return (
+    <section class="card col" style="gap:8px">
+      <div class="between"><b>Installe Forme sur ton iPhone</b><button class="lien petit" style="min-height:0" onClick={() => { localStorage.setItem('installer-vu', '1'); setVu(true); }}>Plus tard</button></div>
+      <div class="muted petit">Touche <b>Partager</b> en bas de Safari, puis <b>« Sur l’écran d’accueil »</b>. Forme s’ouvrira en plein écran, même sans réseau.</div>
+    </section>
   );
 }
