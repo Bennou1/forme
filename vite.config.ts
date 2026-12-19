@@ -1,5 +1,6 @@
 import preact from '@preact/preset-vite';
-import { readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { defineConfig, type Plugin } from 'vite';
 
 // Les fichiers perso/ (séances Hevy, profil, photo de fond) ne sont servis qu'en local par le serveur
@@ -24,8 +25,31 @@ const donneesPerso = (): Plugin => ({
   },
 });
 
+// Au build : la liste de tous les fichiers de l'appli est écrite dans sw.js, pour tout mettre en cache dès l'installation
+// (l'appli marche alors hors ligne dès la première ouverture). Le nom du cache change à chaque version.
+const horsLigne = (): Plugin => ({
+  name: 'hors-ligne',
+  apply: 'build',
+  closeBundle() {
+    const liste: string[] = [];
+    const parcourir = (dossier: string, prefixe: string) => {
+      for (const f of readdirSync(dossier)) {
+        const chemin = `${dossier}/${f}`, rel = `${prefixe}${f}`;
+        if (statSync(chemin).isDirectory()) { if (f !== 'd') parcourir(chemin, `${rel}/`); }
+        else if (rel !== 'sw.js' && !f.startsWith('.')) liste.push(`./${rel}`);
+      }
+    };
+    parcourir('dist', '');
+    const version = createHash('sha256').update(liste.map((f) => f + statSync(`dist/${f}`).size).join()).digest('hex').slice(0, 10);
+    const sw = readFileSync('dist/sw.js', 'utf8')
+      .replace("const CACHE = 'forme-dev';", `const CACHE = 'forme-${version}';`)
+      .replace('const FICHIERS = [];', `const FICHIERS = ${JSON.stringify(liste.map((f) => (f === './index.html' ? './' : f)))};`);
+    writeFileSync('dist/sw.js', sw);
+  },
+});
+
 export default defineConfig({
   base: './',
-  plugins: [preact(), donneesPerso()],
+  plugins: [preact(), donneesPerso(), horsLigne()],
   server: { host: true },
 });
