@@ -48,8 +48,10 @@ export function useRoute() {
 export const aller = (chemin: string) => { location.hash = chemin; };
 export const retour = (secours = '/') => (history.length > 1 ? history.back() : aller(secours));
 
-const ONGLETS = [
-  { id: 'accueil', nom: 'Accueil', href: '#/' },
+// L'accueil garde la clé du lien perso dans l'adresse : l'icône ajoutée à l'écran d'accueil la reprend toujours.
+const accueil = () => { const k = localStorage.getItem('forme-cle'); return k ? `#/?cle=${k}` : '#/'; };
+export const ONGLETS = [
+  { id: 'accueil', nom: 'Accueil', get href() { return accueil(); } },
   { id: 'nutrition', nom: 'Nutrition', href: '#/nutrition' },
   { id: 'muscu', nom: 'Muscu', href: '#/muscu' },
   { id: 'recettes', nom: 'Recettes', href: '#/recettes' },

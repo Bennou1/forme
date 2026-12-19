@@ -1,5 +1,6 @@
 import { Component, type ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useGlisser } from './ui/glisser';
 import { chargerDonneesDeDepart } from './lib/import';
 import { chargerPaquetPerso } from './lib/sauvegarde';
 import { demarrerSynchro } from './lib/synchro';
@@ -23,9 +24,12 @@ export function App() {
   const [pret, setPret] = useState(false);
   const profil = useDonnees(lireProfil);
   useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(ajusterSiBesoin).catch(() => {}).finally(() => { setPret(true); demarrerSynchro(); }); }, []);
+  const [a, b, c, d] = morceaux;
+  const zone = useRef<HTMLElement>(null);
+  const ongletActuel = !a ? 'accueil' : ['nutrition', 'muscu', 'bilan'].includes(a) ? a : a === 'recettes' && !b ? 'recettes' : null;
+  useGlisser(zone, ongletActuel, pret ? morceaux.join('/') || 'accueil' : '');
   if (!pret) return null;
 
-  const [a, b, c, d] = morceaux;
   let page, onglet: string | null = null;
   switch (a) {
     case undefined: page = <Accueil />; onglet = 'accueil'; break;
@@ -48,7 +52,8 @@ export function App() {
   }
   return (
     <>
-      <main class={`app${onglet ? '' : ' sans-nav'}${a === undefined ? ' large' : ''}`}>
+      <main ref={zone} class={`app${onglet ? '' : ' sans-nav'}${a === undefined ? ' large' : ''}`}>
+        {a === undefined && <LienPerso />}
         {a === undefined && <Installer />}
         <Protection cle={morceaux.join('/')}>{page}</Protection>
       </main>
@@ -86,6 +91,31 @@ function Installer() {
     <section class="card col" style="gap:8px">
       <div class="between"><b>Installe Forme sur ton iPhone</b><button class="lien petit" style="min-height:0" onClick={() => { localStorage.setItem('installer-vu', '1'); setVu(true); }}>Plus tard</button></div>
       <div class="muted petit">Touche <b>Partager</b> en bas de Safari, puis <b>« Sur l’écran d’accueil »</b>. Forme s’ouvrira en plein écran, même sans réseau.</div>
+    </section>
+  );
+}
+
+/** Appli vide (ouverte sans le lien perso) : coller le lien suffit pour retrouver toutes ses données. */
+function LienPerso() {
+  const profil = useDonnees(async () => (await lireProfil()) ?? null); // null = aucun profil, undefined = en chargement
+  const [lien, setLien] = useState('');
+  const [erreur, setErreur] = useState(false);
+  if (localStorage.getItem('forme-cle') || profil === undefined || profil?.prenom) return null;
+  function valider() {
+    const cle = lien.match(/cle=([\w-]{20,})/)?.[1];
+    if (!cle) { setErreur(true); return; }
+    localStorage.setItem('forme-cle', cle);
+    location.hash = `/?cle=${cle}`;
+    location.reload();
+  }
+  return (
+    <section class="card col" style="gap:10px">
+      <b>Tu as déjà des données ?</b>
+      <div class="muted petit">Colle ton lien perso (celui qui contient « cle= ») : ton profil, tes séances et ta photo reviennent tout de suite.</div>
+      <input class="champ" style="text-align:left;font-weight:400" placeholder="https://bennou1.github.io/forme/#/?cle=…" aria-label="Lien perso"
+        value={lien} onInput={(e) => { setLien(e.currentTarget.value); setErreur(false); }} />
+      {erreur && <div class="petit" role="status">Ce lien ne contient pas de clé. Copie le lien perso en entier.</div>}
+      <button class="btn petit" disabled={!lien.trim()} onClick={valider}>Retrouver mes données</button>
     </section>
   );
 }
