@@ -4,17 +4,18 @@ import { db, ecrire, lire, signaler } from './db';
 import { appliquerFond } from './fond';
 
 const CLE_REGLAGES = 'ia'; // réglages photo (clé API) : jamais exportés ni écrasés
-const CLE_LOCALE = 'forme-cle';
+export const CLE_LOCALE = 'forme-cle';
+/** Réglages propres à chaque appareil : jamais exportés ni synchronisés. */
+const LOCAL_SEULEMENT = new Set([CLE_REGLAGES, 'fond', 'paquet', 'seed-charge', 'synchro']);
 const STORES = ['aliments', 'entrees', 'seances', 'routines', 'pesees'] as const;
 
 export const enTexte = (b: Blob) => new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.readAsDataURL(b); });
 
-export async function exporterDonnees() {
+export async function exporterDonnees(avecFond = true) {
   const base = await db();
   const kv: Record<string, unknown> = Object.fromEntries(await Promise.all((await base.getAllKeys('kv')).map(async (k) => [k, await base.get('kv', k)])));
-  const fond = kv.fond instanceof Blob ? await enTexte(kv.fond) : null;
-  delete kv.fond;
-  delete kv[CLE_REGLAGES]; // la clé API ne sort jamais de l'appareil
+  const fond = avecFond && kv.fond instanceof Blob ? await enTexte(kv.fond) : null;
+  for (const k of LOCAL_SEULEMENT) delete kv[k]; // la clé API ne sort jamais de l'appareil
   return {
     version: 1, exporteLe: new Date().toISOString(), kv, fond,
     aliments: await base.getAll('aliments'), entrees: await base.getAll('entrees'), seances: await base.getAll('seances'),
@@ -23,27 +24,41 @@ export async function exporterDonnees() {
   };
 }
 
-/** Fusionne une sauvegarde : pour chaque élément, la version la plus récente gagne. */
+type Horodate = { maj?: number; ajusteLe?: string };
+const plusRecent = (nouveau: unknown, ancien: unknown) => {
+  const n = nouveau as Horodate, a = ancien as Horodate;
+  if (n?.maj !== undefined || a?.maj !== undefined) return (n?.maj ?? 0) > (a?.maj ?? 0);
+  if (n?.ajusteLe !== undefined) return (n.ajusteLe ?? '') > (a?.ajusteLe ?? '');
+  return false;
+};
+
+/** Fusionne une sauvegarde : pour chaque élément, la version la plus récente gagne. Renvoie le nombre de changements. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function restaurerDonnees(data: any) {
   const base = await db();
-  for (const [k, v] of Object.entries(data.kv ?? {})) if (k !== CLE_REGLAGES && k !== 'fond') await base.put('kv', v, k);
+  let changes = 0;
+  for (const [k, v] of Object.entries(data.kv ?? {})) {
+    if (LOCAL_SEULEMENT.has(k)) continue;
+    const local = await base.get('kv', k);
+    if (local === undefined || plusRecent(v, local)) { await base.put('kv', v, k); changes++; }
+  }
   if (data.fond) { await ecrire('fond', await (await fetch(data.fond)).blob()); await appliquerFond(); }
   for (const r of data.recettes ?? []) {
     const exist = await base.get('recettes', r.id);
-    if (!exist || exist.maj <= r.maj) await base.put('recettes', { ...r, photo: r.photo ? await (await fetch(r.photo)).blob() : undefined });
+    if (!exist || exist.maj < r.maj) { await base.put('recettes', { ...r, photo: r.photo ? await (await fetch(r.photo)).blob() : undefined }); changes++; }
   }
   for (const store of STORES) {
     for (const x of data[store] ?? []) {
       const cle = store === 'pesees' ? x.date : x.id;
       const exist = await base.get(store, cle);
-      if (!exist || (exist.maj ?? 0) <= (x.maj ?? 0)) await base.put(store, x);
+      if (!exist || (exist.maj ?? 0) < (x.maj ?? 0)) { await base.put(store, x); changes++; }
     }
   }
-  signaler();
+  if (changes) signaler();
+  return changes;
 }
 
-const depuisB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
+export const depuisB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0));
 
 /** Lien perso (#/?cle=…) : charge une seule fois le paquet chiffré correspondant. */
 export async function chargerPaquetPerso() {

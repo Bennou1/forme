@@ -7,6 +7,7 @@ import { calculerObjectifs } from '../lib/objectifs';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
 import { changerFond } from '../lib/fond';
+import { LIEN_CREER_CLE, enregistrerJeton, suivreSynchro, synchroPossible, synchroniser, type EtatSynchro } from '../lib/synchro';
 import { MODELES_CLAUDE, MODELE_GEMINI_DEFAUT, ecrireReglagesIA, lireReglagesIA, verifierCle, type ReglagesIA } from '../lib/photoIA';
 
 
@@ -111,6 +112,7 @@ export function Profil() {
         <div class="muted petit">La photo reste sur cet appareil. Prends l’originale en pleine résolution pour un fond net.</div>
       </section>
 
+      <Synchro />
       <ReglagesPhoto />
 
       <section class="card col">
@@ -198,6 +200,51 @@ function ReglagesPhoto() {
       </div>
       {cle && <button class="lien petit" style="align-self:flex-start" onClick={() => set(claude ? { cleClaude: undefined } : { cleGemini: undefined })}>Effacer la clé {claude ? 'Claude' : 'Gemini'}</button>}
       {msg && <div class="petit" role="status">{msg}</div>}
+    </section>
+  );
+}
+
+function Synchro() {
+  const [etat, setEtat] = useState<EtatSynchro>({});
+  const [jeton, setJeton] = useState('');
+  const [attente, setAttente] = useState(false);
+  useEffect(() => suivreSynchro(setEtat), []);
+  if (!synchroPossible()) return null;
+  const il = etat.derniere ? Math.round((Date.now() - etat.derniere) / 60000) : null;
+  async function lancer(f: () => Promise<void>) { setAttente(true); try { await f(); } finally { setAttente(false); } }
+
+  return (
+    <section class="card col">
+      <div class="between"><h2>Synchronisation</h2>{etat.jeton && <span class={`tag ${etat.erreur ? 'warn' : 'ok'}`}>{etat.erreur ? 'En pause' : 'Active'}</span>}</div>
+      {etat.jeton ? (
+        <>
+          <div class="muted petit">
+            Tes données passent toutes seules entre l’iPhone et le Mac, chiffrées avant de quitter l’appareil (GitHub ne voit que des octets illisibles).
+            {' '}{il === null ? 'Pas encore synchronisé.' : il < 1 ? 'Synchronisé à l’instant.' : `Dernière synchro il y a ${il} min.`}
+          </div>
+          {etat.erreur && <div class="petit" role="status">{etat.erreur}</div>}
+          <div class="grid2">
+            <button class="btn petit" disabled={attente} onClick={() => lancer(synchroniser)}>{attente ? 'Synchro…' : 'Synchroniser'}</button>
+            <button class="btn contour petit" onClick={() => confirm('Retirer la clé GitHub de cet appareil ? La synchro s’arrêtera ici.') && enregistrerJeton(undefined)}>Retirer la clé</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="muted petit">Pour retrouver les mêmes données sur l’iPhone et le Mac. À faire une seule fois par appareil :</div>
+          <div class="muted petit">
+            1. Ouvre la page GitHub ci-dessous, choisis <b>« Only select repositories »</b> › <b>forme-donnees</b>, puis <b>Generate token</b>.<br />
+            2. Copie la clé et colle-la ici.
+          </div>
+          <a class="btn contour petit" href={LIEN_CREER_CLE} target="_blank" rel="noopener">Créer la clé sur GitHub</a>
+          <input class="champ" style="text-align:left;font-weight:400" type="password" autoComplete="off" spellcheck={false}
+            placeholder="github_pat_…" aria-label="Clé GitHub" value={jeton} onInput={(e) => setJeton(e.currentTarget.value)} />
+          <button class="btn petit" disabled={!jeton.trim() || attente} onClick={() => lancer(async () => { await enregistrerJeton(jeton); setJeton(''); })}>
+            {attente ? 'Connexion…' : 'Activer la synchro'}
+          </button>
+          {etat.erreur && <div class="petit" role="status">{etat.erreur}</div>}
+          <div class="muted petit">La clé reste sur cet appareil et ne sert qu’à ce dépôt privé.</div>
+        </>
+      )}
     </section>
   );
 }

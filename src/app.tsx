@@ -2,6 +2,7 @@ import { Component, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { chargerDonneesDeDepart } from './lib/import';
 import { chargerPaquetPerso } from './lib/sauvegarde';
+import { demarrerSynchro } from './lib/synchro';
 import { ajusterSiBesoin } from './lib/etat';
 import { BarreCote, Nav, useDonnees, useRoute } from './ui/base';
 import { lireProfil } from './lib/db';
@@ -21,7 +22,7 @@ export function App() {
   const { morceaux, params } = useRoute();
   const [pret, setPret] = useState(false);
   const profil = useDonnees(lireProfil);
-  useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(ajusterSiBesoin).catch(() => {}).finally(() => setPret(true)); }, []);
+  useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(ajusterSiBesoin).catch(() => {}).finally(() => { setPret(true); demarrerSynchro(); }); }, []);
   if (!pret) return null;
 
   const [a, b, c, d] = morceaux;
