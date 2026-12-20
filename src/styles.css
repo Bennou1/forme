@@ -132,7 +132,22 @@ label.etiquette { display: flex; flex-direction: column; gap: 4px; font-size: 12
 .feuille { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
 .feuille > div > * { flex-shrink: 0; }
 .feuille > div { width: 100%; max-width: 520px; background: var(--bg); box-shadow: 0 -1px 0 var(--line); border-radius: 24px 24px 0 0; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); display: flex; flex-direction: column; gap: 14px; max-height: 90dvh; overflow: auto; }
-video.scan { width: 100%; border-radius: 16px; background: #000; aspect-ratio: 4 / 3; object-fit: cover; }
+video.scan { width: 100%; height: 100%; display: block; background: #000; object-fit: cover; }
+/* Viseur du scanner : bande centrale (celle qui est lue en priorité), coins et ligne qui balaie. */
+.viseur { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; overflow: hidden; background: #000; }
+.viseur .cadre { position: absolute; left: 7%; right: 7%; top: 33%; bottom: 33%; border-radius: 12px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.42); pointer-events: none;
+  background:
+    linear-gradient(#fff,#fff) top left / 22px 3px no-repeat, linear-gradient(#fff,#fff) top left / 3px 22px no-repeat,
+    linear-gradient(#fff,#fff) top right / 22px 3px no-repeat, linear-gradient(#fff,#fff) top right / 3px 22px no-repeat,
+    linear-gradient(#fff,#fff) bottom left / 22px 3px no-repeat, linear-gradient(#fff,#fff) bottom left / 3px 22px no-repeat,
+    linear-gradient(#fff,#fff) bottom right / 22px 3px no-repeat, linear-gradient(#fff,#fff) bottom right / 3px 22px no-repeat; }
+.viseur .cadre span { position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; border-radius: 2px; background: var(--c-kcal); box-shadow: 0 0 10px var(--c-kcal); animation: balaie 1.6s ease-in-out infinite alternate; }
+@keyframes balaie { from { transform: translateY(-34px); } to { transform: translateY(34px); } }
+.viseur.lu .cadre { transition: box-shadow .2s; box-shadow: 0 0 0 100vmax rgba(0,0,0,.55), inset 0 0 0 3px #34c759; }
+.viseur.lu .cadre span { animation: none; opacity: 0; }
+.viseur .torche { position: absolute; right: 10px; bottom: 10px; width: 40px; height: 40px; border-radius: 20px; border: 0; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.viseur .torche.allumee { background: #fff; color: #000; }
+@media (prefers-reduced-motion: reduce) { .viseur .cadre span { animation: none; } }
 
 /* ---------- Thème « Verre » : cartes en verre dépoli sur ta photo ---------- */
 :root[data-theme='verre'] {

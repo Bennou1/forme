@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ajouterEntree, alimentsConnus, garderAliment, jour, uid } from '../lib/db';
-import { SOURCE_CIQUAL, chargerCiqual, chargerFastFood, chercherDans, chercherLocal, chercherOFF, pour, produitParCode } from '../lib/aliments';
+import { SOURCE_CIQUAL, chargerCiqual, chargerFastFood, chercherDans, chercherLocal, chercherOFF, memeProduit, pour, produitParCode } from '../lib/aliments';
+import { demarrerScan, prechargerScan, type ControleScan } from '../lib/scan';
 import { objectifsCourants } from '../lib/etat';
 import { ListeNutriments, Nova, Nutriscore } from '../ui/Nutriments';
 import { REPAS, type Aliment, type Repas } from '../lib/types';
@@ -33,7 +34,7 @@ export function RechercheAliment({ bouton, valider, portions = true, initial = '
   const [ciq, setCiq] = useState<Aliment[]>([]);
   const [ff, setFf] = useState<{ chaines: { nom: string; source: string }[]; aliments: Aliment[] }>({ chaines: [], aliments: [] });
   const champ = useRef<HTMLInputElement>(null);
-  useEffect(() => { champ.current?.focus(); }, []);
+  useEffect(() => { champ.current?.focus(); prechargerScan(); }, []);
   useEffect(() => {
     chargerCiqual().then(setCiq).catch(() => {});
     if (portions) chargerFastFood().then(setFf).catch(() => {});
@@ -58,13 +59,17 @@ export function RechercheAliment({ bouton, valider, portions = true, initial = '
   const generiques = useMemo(() => (texte.length >= 2 ? chercherDans(ciq, texte, 60) : []), [texte, ciq]).filter((a) => !vus.has(a.id));
   const commerce = enLigne.filter((a) => !vus.has(a.id));
 
-  async function codeLu(code: string) {
-    setScan(false);
-    setEtat('cherche');
-    const local = connus.find((a) => a.id === code);
-    const a = local ?? (await produitParCode(code).catch(() => null));
-    setEtat('');
-    if (a) setChoisi(a); else setManuel({ code });
+  /** Code lu : d'abord tes aliments, puis Open Food Facts. Le scanner reste ouvert pendant la recherche. */
+  async function codeLu(code: string): Promise<'trouve' | 'inconnu' | 'hors-ligne'> {
+    const local = connus.find((a) => memeProduit(a.id, code));
+    if (local) { setScan(false); setChoisi(local); return 'trouve'; }
+    try {
+      const a = await produitParCode(code);
+      if (a) { setScan(false); setChoisi(a); return 'trouve'; }
+      return 'inconnu';
+    } catch {
+      return 'hors-ligne';
+    }
   }
 
   const choisir = (a: Aliment) => setChoisi(a);
@@ -94,7 +99,7 @@ export function RechercheAliment({ bouton, valider, portions = true, initial = '
       )}
 
       {choisi && <FeuilleQuantite a={choisi} grammes={grammes} bouton={bouton} fermer={() => setChoisi(null)} valider={(g) => { const a = choisi; setChoisi(null); valider(a, g); }} />}
-      {scan && <FeuilleScan fermer={() => setScan(false)} lu={codeLu} />}
+      {scan && <FeuilleScan fermer={() => setScan(false)} lu={codeLu} manuel={(code) => { setScan(false); setManuel({ code }); }} />}
       {manuel && <FeuilleManuelle code={manuel.code} fermer={() => setManuel(null)} creer={(a) => { setManuel(null); setChoisi(a); }} />}
     </>
   );
@@ -192,31 +197,70 @@ export function FeuilleQuantite({ a, bouton, fermer, valider, grammes }: { a: Al
   );
 }
 
-function FeuilleScan({ fermer, lu }: { fermer: () => void; lu: (code: string) => void }) {
+function FeuilleScan({ fermer, lu, manuel }: { fermer: () => void; lu: (code: string) => Promise<'trouve' | 'inconnu' | 'hors-ligne'>; manuel: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const controle = useRef<ControleScan | null>(null);
   const [erreur, setErreur] = useState('');
   const [code, setCode] = useState('');
+  const [lecture, setLecture] = useState<{ code: string; etat: 'cherche' | 'inconnu' | 'hors-ligne' } | null>(null);
+  const [torche, setTorche] = useState<boolean | null>(null);
+  const [relance, setRelance] = useState(0);
+
+  async function traiter(c: string) {
+    navigator.vibrate?.(35);
+    setLecture({ code: c, etat: 'cherche' });
+    const r = await lu(c);
+    if (r !== 'trouve') setLecture({ code: c, etat: r });
+  }
+
   useEffect(() => {
-    let stop: (() => void) | null = null, fini = false;
-    import('@zxing/browser').then(async ({ BrowserMultiFormatReader }) => {
-      const lecteur = new BrowserMultiFormatReader();
-      const ctl = await lecteur.decodeFromConstraints({ video: { facingMode: 'environment' } }, video.current!, (res) => {
-        if (res && !fini) { fini = true; ctl.stop(); navigator.vibrate?.(30); lu(res.getText()); }
-      });
-      stop = () => ctl.stop();
-      if (fini) ctl.stop();
-    }).catch(() => setErreur('Caméra indisponible. Autorise l’accès à la caméra, ou tape le code ci-dessous.'));
-    return () => { fini = true; stop?.(); };
-  }, []);
+    let fini = false;
+    setLecture(null);
+    demarrerScan(video.current!, (c) => { controle.current?.stop(); traiter(c); })
+      .then((ctl) => { if (fini) ctl.stop(); else { controle.current = ctl; setTorche(ctl.torche ? false : null); } })
+      .catch((e) => setErreur(e?.name === 'NotAllowedError'
+        ? 'Accès à la caméra refusé. Autorise-le dans Réglages › Safari › Caméra (ou dans les réglages du site), ou tape le code ci-dessous.'
+        : 'Caméra indisponible. Tape le code ci-dessous.'));
+    return () => { fini = true; controle.current?.stop(); controle.current = null; };
+  }, [relance]);
+
+  const basculerTorche = async () => {
+    if (!controle.current?.torche || torche === null) return;
+    await controle.current.torche(!torche).catch(() => {});
+    setTorche(!torche);
+  };
+
   return (
     <div class="feuille" onClick={(e) => e.target === e.currentTarget && fermer()}>
       <div role="dialog" aria-label="Scanner un code-barres">
         <div class="between"><h2 style="font-size:18px">Scanner</h2><button class="lien" onClick={fermer}>Fermer</button></div>
-        <video ref={video} class="scan" muted playsInline />
-        {erreur ? <div class="erreur">{erreur}</div> : <div class="muted petit">Place le code-barres dans le cadre, il est lu tout seul.</div>}
+        <div class={`viseur${lecture ? ' lu' : ''}`}>
+          <video ref={video} class="scan" muted playsInline />
+          {!erreur && <div class="cadre" aria-hidden="true"><span /></div>}
+          {torche !== null && (
+            <button class={`torche${torche ? ' allumee' : ''}`} aria-label={torche ? 'Éteindre la lampe' : 'Allumer la lampe'} aria-pressed={torche} onClick={basculerTorche}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8v4l-2 4v11a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1V10L8 6zM8 6h8M12 13v2" /></svg>
+            </button>
+          )}
+        </div>
+        <div aria-live="polite">
+          {erreur ? <div class="erreur">{erreur}</div>
+            : !lecture ? <div class="muted petit">Mets le code-barres dans le cadre, à une vingtaine de centimètres : il est lu tout seul.</div>
+            : lecture.etat === 'cherche' ? <div class="petit"><b>{lecture.code}</b> · recherche du produit…</div>
+            : (
+              <div class="col" style="gap:8px">
+                <div class="petit"><b>{lecture.code}</b> · {lecture.etat === 'inconnu' ? 'produit absent d’Open Food Facts.' : 'pas de réseau pour trouver le produit.'}</div>
+                <div class="row" style="gap:8px">
+                  <button class="btn" style="flex:1" onClick={() => manuel(lecture.code)}>Saisir ses valeurs</button>
+                  <button class="btn contour" style="flex:1" onClick={() => setRelance(relance + 1)}>Rescanner</button>
+                </div>
+              </div>
+            )}
+        </div>
         <div class="row">
-          <input class="champ" style="flex:1" inputMode="numeric" placeholder="Ou tape le code" value={code} onInput={(e) => setCode(e.currentTarget.value.replace(/\D/g, ''))} />
-          <button class="rond" disabled={code.length < 6} aria-label="Chercher ce code" onClick={() => lu(code)}><Icone n="fleche" t={18} /></button>
+          <input class="champ" style="flex:1" inputMode="numeric" placeholder="Ou tape le code" value={code} onInput={(e) => setCode(e.currentTarget.value.replace(/\D/g, ''))}
+            onKeyDown={(e) => { if (e.key === 'Enter' && code.length >= 6) { controle.current?.stop(); traiter(code); } }} />
+          <button class="rond" disabled={code.length < 6} aria-label="Chercher ce code" onClick={() => { controle.current?.stop(); traiter(code); }}><Icone n="fleche" t={18} /></button>
         </div>
       </div>
     </div>

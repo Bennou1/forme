@@ -102,12 +102,27 @@ export async function chercherOFF(texte: string, signal?: AbortSignal): Promise<
   return liste.sort((x, y) => x.score - y.score).slice(0, 30).map((x) => x.a);
 }
 
+/** Variantes d'un même produit : UPC-A (12 chiffres) est souvent rangé en EAN-13 avec un 0 devant, et inversement. */
+const variantes = (code: string) => [...new Set([code, code.length === 12 ? `0${code}` : '', code.length === 13 && code.startsWith('0') ? code.slice(1) : ''].filter(Boolean))];
+
+/** Fiche Open Food Facts d'un code-barres. Lève une erreur si le réseau ne répond pas (8 s max). */
 export async function produitParCode(code: string): Promise<Aliment | null> {
-  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${CHAMPS}`);
-  if (!r.ok) return null;
-  const d = await r.json();
-  return d.product ? depuisOFF({ ...d.product, code }) : null;
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    for (const c of variantes(code)) {
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${c}?fields=${CHAMPS}`, { signal: ctl.signal });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const a = d.product ? depuisOFF({ ...d.product, code: c }) : null;
+      if (a) return a;
+    }
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
 }
+export const memeProduit = (id: string, code: string) => variantes(code).includes(id);
 
 // ---------- Ciqual (Anses) ----------
 interface FichierCiqual { source: string; cles: CleNutriment[]; groupes: string[]; aliments: [number, string, number, number, number, number, number, number | null, (number | null)[]][] }
