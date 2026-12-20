@@ -1,6 +1,6 @@
 // Stockage local (IndexedDB) : tout fonctionne sans connexion, sur l'iPhone comme sur le Mac.
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Aliment, EntreeRepas, Pesee, Profil, RecettePerso, Routine, Seance } from './types';
+import type { Aliment, Course, EntreeRepas, Pesee, Profil, RecettePerso, Routine, Seance } from './types';
 
 interface FormeDB extends DBSchema {
   kv: { key: string; value: unknown };
@@ -10,13 +10,14 @@ interface FormeDB extends DBSchema {
   routines: { key: string; value: Routine };
   pesees: { key: string; value: Pesee };
   recettes: { key: string; value: RecettePerso };
+  courses: { key: string; value: Course; indexes: { date: string } };
 }
 
 let dbp: Promise<IDBPDatabase<FormeDB>> | null = null;
 
 export function db() {
   if (!dbp) {
-    dbp = openDB<FormeDB>('forme', 2, {
+    dbp = openDB<FormeDB>('forme', 3, {
       upgrade(d, ancienne) {
         if (ancienne < 1) {
           d.createObjectStore('kv');
@@ -27,6 +28,7 @@ export function db() {
           d.createObjectStore('pesees', { keyPath: 'date' });
         }
         if (ancienne < 2) d.createObjectStore('recettes', { keyPath: 'id' });
+        if (ancienne < 3) d.createObjectStore('courses', { keyPath: 'id' }).createIndex('date', 'date');
       },
     });
   }
@@ -135,5 +137,23 @@ export async function lireRecette(id: string) {
 }
 export async function ecrireRecette(r: RecettePerso) {
   await (await db()).put('recettes', { ...r, maj: Date.now() });
+  signaler();
+}
+
+// ---- Course à pied ----
+export async function toutesCourses() {
+  const all = await (await db()).getAll('courses');
+  return all.filter((c) => !c.supprime).sort((a, b) => b.date.localeCompare(a.date) || b.maj - a.maj);
+}
+export async function coursesEntre(debut: string, fin: string) {
+  const all = await (await db()).getAllFromIndex('courses', 'date', IDBKeyRange.bound(debut, fin));
+  return all.filter((c) => !c.supprime);
+}
+export async function ecrireCourse(c: Course) {
+  await (await db()).put('courses', { ...c, maj: Date.now() });
+  signaler();
+}
+export async function supprimerCourse(c: Course) {
+  await (await db()).put('courses', { ...c, supprime: true, maj: Date.now() });
   signaler();
 }

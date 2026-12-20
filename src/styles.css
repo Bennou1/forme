@@ -11,6 +11,7 @@
   --warn: #fff1e0; --warn-fg: #a44d00; --bad: #fde8e7; --bad-fg: #b3261e;
   --nav: #ffffff; --nav-shadow: 0 10px 30px rgba(0, 0, 0, .14);
   --body-base: #d9d9de; --body-lo: rgba(10, 10, 10, .25); --body-mid: rgba(10, 10, 10, .55); --body-hi: #0a0a0a;
+  --c-course: var(--c-kcal);
   --c-kcal: #f47230; --c-prot: #257de0; --c-gluc: #00b894; --c-lip: #6a4ce2; --c-fib: #ee7fac;
   color-scheme: light;
 }

@@ -7,7 +7,7 @@ const CLE_REGLAGES = 'ia'; // réglages photo (clé API) : jamais exportés ni �
 export const CLE_LOCALE = 'forme-cle';
 /** Réglages propres à chaque appareil : jamais exportés ni synchronisés. */
 const LOCAL_SEULEMENT = new Set([CLE_REGLAGES, 'fond', 'paquet', 'seed-charge', 'synchro']);
-const STORES = ['aliments', 'entrees', 'seances', 'routines', 'pesees'] as const;
+const STORES = ['aliments', 'entrees', 'seances', 'routines', 'pesees', 'courses'] as const;
 
 export const enTexte = (b: Blob) => new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.readAsDataURL(b); });
 
@@ -19,7 +19,7 @@ export async function exporterDonnees(avecFond = true) {
   return {
     version: 1, exporteLe: new Date().toISOString(), kv, fond,
     aliments: await base.getAll('aliments'), entrees: await base.getAll('entrees'), seances: await base.getAll('seances'),
-    routines: await base.getAll('routines'), pesees: await base.getAll('pesees'),
+    routines: await base.getAll('routines'), pesees: await base.getAll('pesees'), courses: await base.getAll('courses'),
     recettes: await Promise.all((await base.getAll('recettes')).map(async (r) => ({ ...r, photo: r.photo ? await enTexte(r.photo) : undefined }))),
   };
 }

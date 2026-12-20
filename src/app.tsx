@@ -36,7 +36,7 @@ export function App() {
     case 'nutrition': page = <Nutrition date={params.get('date') ?? undefined} />; onglet = 'nutrition'; break;
     case 'ajout': page = <AjoutAliment repas={params.get('repas') ?? 'dejeuner'} date={params.get('date') ?? undefined} />; break;
     case 'photo': page = <PhotoPlat repas={params.get('repas') ?? 'dejeuner'} date={params.get('date') ?? undefined} />; break;
-    case 'muscu': page = <Muscu />; onglet = 'muscu'; break;
+    case 'muscu': page = <Muscu vue={params.get('vue') ?? undefined} />; onglet = 'muscu'; break;
     case 'seance': page = <SeanceEnCours id={b} />; break;
     case 'exercice': page = <FicheExercice id={decodeURIComponent(b)} seance={params.get('seance') ?? undefined} />; break;
     case 'recap': page = <Recap id={b} />; break;

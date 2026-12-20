@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { RECETTES, macrosRecette } from '../data/recettes';
 import { urlImage } from '../lib/recettes';
 import { exercice } from '../data/exercices';
-import { entreesDuJour, jour, toutesPesees, toutesSeances } from '../lib/db';
+import { entreesDuJour, jour, toutesCourses, toutesPesees, toutesSeances } from '../lib/db';
 import { debrief, decaler, lundi, objectifsCourants, poidsActuel, prochaineRoutine, serieJours, volumeSeance } from '../lib/etat';
 import { tendancePoids, totaux } from '../lib/objectifs';
 import { REPAS } from '../lib/types';
@@ -14,13 +14,13 @@ const NOM_COURT: Record<string, string> = { petitdej: 'Petit-déj', dejeuner: 'D
 export function Accueil() {
   const d = useDonnees(async () => {
     const auj = jour();
-    const [entrees, obj, pesees, prochaine, serie, seances, semaine] = await Promise.all([
-      entreesDuJour(auj), objectifsCourants(), toutesPesees(), prochaineRoutine(), serieJours(), toutesSeances(), debrief(lundi(auj)),
+    const [entrees, obj, pesees, prochaine, serie, seances, semaine, courses] = await Promise.all([
+      entreesDuJour(auj), objectifsCourants(), toutesPesees(), prochaineRoutine(), serieJours(), toutesSeances(), debrief(lundi(auj)), toutesCourses(),
     ]);
-    return { entrees, obj, pesees, prochaine, serie, seances, semaine };
+    return { entrees, obj, pesees, prochaine, serie, seances, semaine, courses };
   });
   if (!d) return null;
-  const { entrees, obj, pesees, prochaine, serie, seances, semaine } = d;
+  const { entrees, obj, pesees, prochaine, serie, seances, semaine, courses } = d;
   const auj = jour();
   const t = totaux(entrees);
   const c = obj.objectifs;
@@ -90,7 +90,7 @@ export function Accueil() {
               <div class="muted petit">{reste >= 0 ? 'kcal restantes' : 'kcal en trop'}</div>
             </Anneau>
           </div>
-          <div class="muted petit" style="text-align:center">{fmt(t.kcal)} mangées sur {fmt(c.kcal)}</div>
+          <div class="muted petit" style="text-align:center">{fmt(t.kcal)} mangées sur {fmt(c.kcal)}{c.sport.kcal > 0 && <> · <span style="color:var(--fg);font-weight:600">dont +{fmt(c.kcal - c.base)} sport</span></>}</div>
           <div class="col" style="gap:12px">
             {MACROS.map((m) => <JaugeMacro key={m.cle} nom={m.nom} valeur={t[m.cle]} cible={c[m.cle]} couleur={m.couleur} />)}
           </div>
@@ -160,10 +160,11 @@ export function Accueil() {
             <div><span class="muted">Moyenne</span><b>{semaine.joursNotes ? `${fmt(semaine.kcal)} kcal` : '–'}</b></div>
             <div><span class="muted">Protéines</span><b>{semaine.joursNotes ? `${semaine.proteines} g` : '–'}</b></div>
             <div><span class="muted">Muscu</span><b>{semaine.seances} / {obj.profil.seancesMuscuParSemaine}</b></div>
+            <div><span class="muted">Course</span><b>{semaine.courses ? `${fmt(semaine.km, 1)} km` : '–'}</b></div>
           </div>
         </a>
 
-        <Regularite seances={terminees} classe="card m-large double" />
+        <Regularite seances={terminees} courses={courses} classe="card m-large double" />
 
         {/* Recette suggérée */}
         {suggestion && (

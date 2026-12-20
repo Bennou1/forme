@@ -93,6 +93,22 @@ export interface Routine {
   maj: number;
 }
 
+export type TypeCourse = 'footing' | 'fractionne' | 'tempo' | 'longue' | 'competition' | 'trail' | 'tapis';
+
+export interface Course {
+  id: string;
+  date: string;            // AAAA-MM-JJ
+  type: TypeCourse;
+  distanceKm: number;
+  dureeMin: number;
+  fcMoy?: number;          // fréquence cardiaque moyenne (montre)
+  kcalMontre?: number;     // calories affichées par la montre (brutes)
+  ressenti?: number;       // 1 (facile) à 5 (à fond)
+  note?: string;
+  maj: number;
+  supprime?: boolean;
+}
+
 export interface Pesee {
   date: string;            // AAAA-MM-JJ
   kg: number;
@@ -123,7 +139,9 @@ export interface Objectifs {
   glucides: number;
   lipides: number;
   fibres: number;
-  depense: number;         // dépense totale estimée
+  depense: number;         // dépense totale estimée du jour (sport compris)
+  base: number;            // objectif kcal d'un jour sans sport
+  sport: { kcal: number; detail: { nom: string; kcal: number }[] };
   explication: string[];
   ajusteLe?: string;       // date du dernier ajustement automatique
 }

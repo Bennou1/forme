@@ -61,18 +61,21 @@ export function Profil() {
       <BarreHaut titre="Profil & objectifs" />
 
       <section class="hero">
-        <div class="muted petit">Tes objectifs par jour{modifie ? ' (aperçu)' : ''}</div>
-        <div class="gros">{fmt(modifie ? apercu.kcal : d.objectifs.kcal)} <small>kcal</small></div>
+        <div class="muted petit">Jour sans sport{modifie ? ' (aperçu)' : ''}</div>
+        <div class="gros">{fmt(modifie ? apercu.kcal : d.sansSport.kcal)} <small>kcal</small></div>
         <div class="grid4" style="text-align:left">
           {([['Prot.', 'proteines'], ['Gluc.', 'glucides'], ['Lip.', 'lipides'], ['Fibres', 'fibres']] as const).map(([n, k]) => (
-            <div class="pill-macro" key={k}><b>{(modifie ? apercu : d.objectifs)[k]} g</b><span>{n}</span></div>
+            <div class="pill-macro" key={k}><b>{(modifie ? apercu : d.sansSport)[k]} g</b><span>{n}</span></div>
           ))}
         </div>
+        <div class="muted petit">{d.objectifs.sport.kcal > 0
+          ? `Aujourd’hui : ${fmt(d.objectifs.kcal)} kcal avec ton sport (+${fmt(d.objectifs.kcal - d.sansSport.kcal)}).`
+          : 'Chaque course et chaque séance de muscu ajoute ses calories à l’objectif du jour.'}</div>
       </section>
 
       <section class="shell">
         <div class="entete"><span>Comment c’est calculé</span></div>
-        <div class="inner">{(modifie ? apercu : d.objectifs).explication.map((l, i) => <div class="ligne petit" key={i}>{l}</div>)}</div>
+        <div class="inner">{(modifie ? apercu : d.sansSport).explication.map((l, i) => <div class="ligne petit" key={i}>{l}</div>)}</div>
       </section>
 
       <section class="card col">
@@ -87,7 +90,7 @@ export function Profil() {
 
       <section class="card col">
         <h2>Activité</h2>
-        <div class="grid3">{nombre('pasParJour', 'Pas / jour')}{nombre('seancesMuscuParSemaine', 'Muscu / sem.')}{nombre('sortiesCourseParSemaine', 'Course / sem.', 0.5)}</div>
+        <div class="grid3">{nombre('pasParJour', 'Pas / jour')}{nombre('seancesMuscuParSemaine', 'Muscu visées / sem.')}{nombre('sortiesCourseParSemaine', 'Courses visées / sem.', 0.5)}</div>
         {choix('journeeAssise', [[true, 'Journée plutôt assise'], [false, 'Journée active']])}
       </section>
 

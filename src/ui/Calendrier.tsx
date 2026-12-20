@@ -1,8 +1,8 @@
-// Régularité : calendrier par mois (jours de séance) ou par année (12 mois), avec navigation.
+// Régularité : calendrier par mois (jours de muscu pleins, jours de course entourés) ou par année, avec navigation.
 import { useState } from 'preact/hooks';
 import { jour } from '../lib/db';
 import { volumeSeance } from '../lib/etat';
-import type { Seance } from '../lib/types';
+import type { Course, Seance } from '../lib/types';
 import { Icone, aller, fmt } from './base';
 
 const MOIS_COURT = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
@@ -17,7 +17,7 @@ function cases(a: number, m: number) {
   return [...Array<null>(decalage).fill(null), ...Array.from({ length: n }, (_, i) => i + 1)];
 }
 
-export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; classe?: string }) {
+export function Regularite({ seances, courses = [], classe = 'card' }: { seances: Seance[]; courses?: Course[]; classe?: string }) {
   const auj = new Date();
   const [mode, setMode] = useState<'mois' | 'annee'>('mois');
   const [a, setA] = useState(auj.getFullYear());
@@ -25,6 +25,8 @@ export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; cl
   const parJour = new Map<string, Seance[]>();
   seances.forEach((s) => { const k = jour(new Date(s.debut)); parJour.set(k, [...(parJour.get(k) ?? []), s]); });
   const aujCle = jour();
+  const courseLe = new Map<string, Course[]>();
+  courses.forEach((c) => courseLe.set(c.date, [...(courseLe.get(c.date) ?? []), c]));
 
   const deplacer = (sens: 1 | -1) => {
     if (mode === 'annee') { setA(a + sens); return; }
@@ -33,6 +35,7 @@ export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; cl
   };
   const prefixe = mode === 'annee' ? `${a}-` : `${a}-${String(m + 1).padStart(2, '0')}-`;
   const periode = seances.filter((s) => jour(new Date(s.debut)).startsWith(prefixe));
+  const coursesPeriode = courses.filter((c) => c.date.startsWith(prefixe));
   const futur = mode === 'annee' ? a >= auj.getFullYear() : a > auj.getFullYear() || (a === auj.getFullYear() && m >= auj.getMonth());
 
   return (
@@ -52,7 +55,7 @@ export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; cl
           <button class="lien" style="min-height:0;text-decoration:none;font-size:16px" onClick={() => setMode(mode === 'mois' ? 'annee' : 'mois')}>
             {mode === 'mois' ? `${MOIS[m]} ${a}` : a}
           </button>
-          <div class="muted petit">{periode.length} séance{periode.length > 1 ? 's' : ''} · {fmt(periode.reduce((x, s) => x + volumeSeance(s), 0) / 1000, 1)} t</div>
+          <div class="muted petit">{periode.length} séance{periode.length > 1 ? 's' : ''} · {fmt(periode.reduce((x, s) => x + volumeSeance(s), 0) / 1000, 1)} t{coursesPeriode.length ? ` · ${fmt(coursesPeriode.reduce((x, c) => x + c.distanceKm, 0), 1)} km` : ''}</div>
         </div>
         <button class="retour" aria-label={mode === 'annee' ? 'Année suivante' : 'Mois suivant'} disabled={futur} style={futur ? 'opacity:.3' : ''} onClick={() => deplacer(1)}><Icone n="fleche" t={18} /></button>
       </div>
@@ -64,13 +67,16 @@ export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; cl
             if (j === null) return <div key={`v${i}`} />;
             const k = cle(a, m, j);
             const s = parJour.get(k);
+            const c = courseLe.get(k);
             const style = {
-              aspectRatio: '1', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: s ? 700 : 500,
+              aspectRatio: '1', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px', fontWeight: s || c ? 700 : 500,
               background: s ? 'var(--ink)' : 'transparent', color: s ? 'var(--ink-fg)' : k > aujCle ? 'var(--muted)' : 'var(--fg)',
-              border: k === aujCle && !s ? '2px solid var(--ink)' : '0', opacity: k > aujCle ? 0.5 : 1, padding: 0,
+              border: c && !s ? '2px solid var(--c-course)' : k === aujCle && !s ? '2px solid var(--ink)' : '0',
+              boxShadow: c && s ? '0 0 0 2px var(--c-course)' : 'none', opacity: k > aujCle ? 0.5 : 1, padding: 0,
             };
-            return s
-              ? <button key={k} style={style} title={s.map((x) => x.titre).join(', ')} aria-label={`${j} ${MOIS[m]} : ${s.map((x) => x.titre).join(', ')}`} onClick={() => aller(`/recap/${s[0].id}`)}>{j}</button>
+            const noms = [...(s ?? []).map((x) => x.titre), ...(c ?? []).map((x) => `course ${fmt(x.distanceKm, 1)} km`)].join(', ');
+            return s || c
+              ? <button key={k} style={style} title={noms} aria-label={`${j} ${MOIS[m]} : ${noms}`} onClick={() => aller(s ? `/recap/${s[0].id}` : '/muscu?vue=course')}>{j}</button>
               : <div key={k} style={style}>{j}</div>;
           })}
         </div>
@@ -83,7 +89,7 @@ export function Regularite({ seances, classe = 'card' }: { seances: Seance[]; cl
                 <div class="between petit" style="margin-bottom:4px"><b>{MOIS_COURT[mi]}</b><span class="muted">{n || ''}</span></div>
                 <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px">
                   {cases(a, mi).map((j, i) => (
-                    <div key={i} style={{ aspectRatio: '1', borderRadius: '2px', background: j === null ? 'transparent' : parJour.has(cle(a, mi, j)) ? 'var(--ink)' : 'var(--line)', opacity: j !== null && !parJour.has(cle(a, mi, j)) ? 0.5 : 1 }} />
+                    <div key={i} style={{ aspectRatio: '1', borderRadius: '2px', background: j === null ? 'transparent' : parJour.has(cle(a, mi, j)) ? 'var(--ink)' : courseLe.has(cle(a, mi, j)) ? 'var(--c-course)' : 'var(--line)', opacity: j !== null && !parJour.has(cle(a, mi, j)) && !courseLe.has(cle(a, mi, j)) ? 0.5 : 1 }} />
                   ))}
                 </div>
               </button>

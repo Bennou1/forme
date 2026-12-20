@@ -15,7 +15,7 @@ export function nomJour(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-export function HeroMacros({ mange, cible }: { mange: ReturnType<typeof totaux>; cible: { kcal: number; proteines: number; glucides: number; lipides: number; fibres: number } }) {
+export function HeroMacros({ mange, cible, sport }: { mange: ReturnType<typeof totaux>; cible: { kcal: number; proteines: number; glucides: number; lipides: number; fibres: number }; sport?: { kcal: number; detail: { nom: string; kcal: number }[] } }) {
   const reste = cible.kcal - mange.kcal;
   return (
     <section class="hero" aria-label="Résumé du jour">
@@ -26,6 +26,11 @@ export function HeroMacros({ mange, cible }: { mange: ReturnType<typeof totaux>;
         </div>
         <div style="text-align:right" class="petit muted">{fmt(mange.kcal)} mangées<br />objectif {fmt(cible.kcal)}</div>
       </div>
+      {sport && sport.kcal > 0 && (
+        <div class="row petit" style="gap:6px;flex-wrap:wrap">
+          {sport.detail.map((x, i) => <span key={i} class="tag" style="background:color-mix(in srgb, var(--c-course) 22%, transparent);color:inherit">{x.nom} · +{fmt(x.kcal)} kcal</span>)}
+        </div>
+      )}
       <div class="jauge kcal"><div style={{ width: pct(mange.kcal, cible.kcal) }} /></div>
       <div class="grid4" style="text-align:left">
         {MACROS.map((m) => (
@@ -44,7 +49,7 @@ export function Nutrition({ date: dateParam }: { date?: string }) {
   const [date, setDate] = useState(dateParam ?? jour());
   useEffect(() => { if (dateParam) setDate(dateParam); }, [dateParam]);
   const entrees = useDonnees(() => entreesDuJour(date), [date]) ?? [];
-  const obj = useDonnees(objectifsCourants);
+  const obj = useDonnees(() => objectifsCourants(date), [date]);
   const [edition, setEdition] = useState<EntreeRepas | null>(null);
   if (!obj) return null;
   const cible = obj.objectifs;
@@ -69,7 +74,7 @@ export function Nutrition({ date: dateParam }: { date?: string }) {
         {date !== jour() && <button class="lien petit" style="min-height:0" onClick={() => setDate(jour())}>Revenir à aujourd’hui</button>}
       </div>
 
-      <HeroMacros mange={t} cible={cible} />
+      <HeroMacros mange={t} cible={cible} sport={cible.sport} />
 
       {REPAS.map((r) => {
         const liste = entrees.filter((e) => e.repas === r.id);

@@ -8,6 +8,7 @@ const P: Record<string, string> = {
   accueil: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   nutrition: 'M7 3v8a3 3 0 0 0 6 0V3M10 3v18M17 3c-2 2-2 6 0 8v10',
   muscu: 'M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12',
+  course: 'M14 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M13 8l-2.5 4.5 3.5 2.5-1.5 6M13 8l3 3h3M13 8l-4 1-2 3M10.5 12.5L8 16H4',
   recettes: 'M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM9 9h7M9 13h7',
   bilan: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   retour: 'M20 12H4M10 6l-6 6 6 6',
@@ -53,7 +54,7 @@ const accueil = () => { const k = localStorage.getItem('forme-cle'); return k ? 
 export const ONGLETS = [
   { id: 'accueil', nom: 'Accueil', get href() { return accueil(); } },
   { id: 'nutrition', nom: 'Nutrition', href: '#/nutrition' },
-  { id: 'muscu', nom: 'Muscu', href: '#/muscu' },
+  { id: 'muscu', nom: 'Sport', href: '#/muscu' },
   { id: 'recettes', nom: 'Recettes', href: '#/recettes' },
   { id: 'bilan', nom: 'Bilan', href: '#/bilan' },
 ];

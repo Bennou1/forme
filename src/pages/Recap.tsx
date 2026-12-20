@@ -1,5 +1,7 @@
 import { NOM_MUSCLE, exercice, type Muscle } from '../data/exercices';
-import { toutesSeances } from '../lib/db';
+import { toutesPesees, toutesSeances } from '../lib/db';
+import { kcalMuscu } from '../lib/objectifs';
+import { poidsActuel } from '../lib/etat';
 import { seriesFaites, volumeSeance } from '../lib/etat';
 import { derniereFois, duree, normaliser, records, seriesParMuscle, supprimerSeance } from '../lib/muscu';
 import { BarreHaut, Icone, aller, fmt, useDonnees } from '../ui/base';
@@ -8,6 +10,7 @@ import { resumeSeries } from './Seance';
 
 export function Recap({ id }: { id: string }) {
   const toutes = useDonnees(toutesSeances);
+  const poids = useDonnees(async () => poidsActuel(await toutesPesees())?.tendance ?? 75);
   if (!toutes) return null;
   const s = toutes.find((x) => x.id === id);
   if (!s) return <><BarreHaut titre="Récap" secours="/muscu" /><div class="vide">Séance introuvable.</div></>;
@@ -38,6 +41,7 @@ export function Recap({ id }: { id: string }) {
           <div class="pill-macro"><b>{fmt(vol / 1000, 2)} t</b><span>Volume</span></div>
           <div class="pill-macro"><b>{seriesFaites(s)}</b><span>Séries</span></div>
         </div>
+        {poids && s.fin && <div class="muted petit">≈ {fmt(kcalMuscu(s, poids))} kcal dépensées, ajoutées à ton objectif de calories {new Date(s.debut).toDateString() === new Date().toDateString() ? 'du jour' : 'de ce jour-là'}.</div>}
         {volAvant !== null && volAvant > 0 && (
           <div class="petit muted">{vol >= volAvant ? '+' : ''}{fmt(((vol - volAvant) / volAvant) * 100)} % de volume par rapport à la dernière « {precedente!.titre} »</div>
         )}

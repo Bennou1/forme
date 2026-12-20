@@ -4,16 +4,31 @@ import { lundi, prochaineRoutine, seriesFaites, volumeSeance } from '../lib/etat
 import { dateCourte, demarrerSeance, duree, supprimerSeance } from '../lib/muscu';
 import type { Routine, Seance } from '../lib/types';
 import { Icone, aller, fmt, useDonnees } from '../ui/base';
+import { toutesCourses } from '../lib/db';
+import { VueCourse } from './Course';
 import { Regularite } from '../ui/Calendrier';
 
 export async function lancer(r?: Routine) {
   aller(`/seance/${await demarrerSeance(r)}`);
 }
 
-export function Muscu() {
-  const d = useDonnees(async () => ({ routines: await toutesRoutines(), seances: await toutesSeances(), prochaine: await prochaineRoutine() }));
+function EnteteSport({ vue, droite }: { vue: 'muscu' | 'course'; droite?: string }) {
+  return (
+    <>
+      <div class="titre-page"><h1>Sport</h1>{droite && <span class="muted petit">{droite}</span>}</div>
+      <div class="row" style="gap:6px;margin-top:-4px" role="tablist" aria-label="Type de sport">
+        <a class={`chip${vue === 'muscu' ? ' actif' : ''}`} role="tab" aria-selected={vue === 'muscu'} href="#/muscu"><Icone n="muscu" t={15} />&nbsp;Muscu</a>
+        <a class={`chip${vue === 'course' ? ' actif' : ''}`} role="tab" aria-selected={vue === 'course'} href="#/muscu?vue=course"><Icone n="course" t={15} />&nbsp;Course</a>
+      </div>
+    </>
+  );
+}
+
+export function Muscu({ vue }: { vue?: string }) {
+  const d = useDonnees(async () => ({ routines: await toutesRoutines(), seances: await toutesSeances(), prochaine: await prochaineRoutine(), courses: await toutesCourses() }));
+  if (vue === 'course') return <><EnteteSport vue="course" /><VueCourse /></>;
   if (!d) return null;
-  const { routines, seances, prochaine } = d;
+  const { routines, seances, prochaine, courses } = d;
   const enCours = seances.find((s) => !s.fin && s.source === 'app');
   const terminees = seances.filter((s) => s.fin);
   const debutSemaine = new Date(`${lundi(jour())}T00:00:00`).getTime();
@@ -22,7 +37,7 @@ export function Muscu() {
 
   return (
     <>
-      <div class="titre-page"><h1>Muscu</h1><span class="muted petit">{cetteSemaine} séance{cetteSemaine > 1 ? 's' : ''} cette semaine</span></div>
+      <EnteteSport vue="muscu" droite={`${cetteSemaine} séance${cetteSemaine > 1 ? 's' : ''} cette semaine`} />
 
       <section class="hero">
         {enCours ? (
@@ -53,7 +68,7 @@ export function Muscu() {
         )}
       </section>
 
-      <Regularite seances={terminees} />
+      <Regularite seances={terminees} courses={courses} />
 
       {routines.length > 0 && (
         <section class="shell" aria-label="Mes routines">

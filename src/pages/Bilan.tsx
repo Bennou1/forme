@@ -28,7 +28,7 @@ export function Bilan() {
     if (deb.proteines < obj.objectifs.proteines * 0.9) conseils.push(`Protéines un peu justes (${deb.proteines} g en moyenne pour ${obj.objectifs.proteines} g visés) : ajoute un skyr ou une dose de whey au goûter.`);
     if (deb.fibres < 25) conseils.push(`Fibres basses (${deb.fibres} g) : un fruit par repas et des légumes surgelés faciles (haricots verts, petits pois) aident à tenir la faim.`);
     if (deb.variationKg !== null && deb.variationKg < -0.8) conseils.push('Perte rapide cette semaine : vérifie que tu manges assez, au-delà de 1 % par semaine on risque de perdre du muscle.');
-    if (deb.variationKg !== null && deb.variationKg > 0.2 && deb.kcal <= obj.objectifs.kcal + 100) conseils.push('Poids en hausse alors que les calories sont bonnes : souvent de l’eau (sel, glucides, séance de jambes). On regarde la tendance sur 2–3 semaines.');
+    if (deb.variationKg !== null && deb.variationKg > 0.2 && deb.kcal <= deb.cibleMoyenne + 100) conseils.push('Poids en hausse alors que les calories sont bonnes : souvent de l’eau (sel, glucides, séance de jambes). On regarde la tendance sur 2–3 semaines.');
   }
   if (deb.seances < obj.profil.seancesMuscuParSemaine) conseils.push(`${deb.seances} séance${deb.seances > 1 ? 's' : ''} sur ${obj.profil.seancesMuscuParSemaine} prévues : en sèche, garder l’intensité en muscu est ce qui protège le muscle.`);
 
@@ -57,10 +57,10 @@ export function Bilan() {
           <button class="retour" aria-label="Semaine suivante" disabled={enCours} style={enCours ? 'opacity:.3' : ''} onClick={() => setSemaine(decaler(semaine, 7))}><Icone n="fleche" t={18} /></button>
         </div>
         <div class="grid2">
-          <Stat titre="Calories / jour" val={deb.joursNotes ? fmt(deb.kcal) : '–'} sous={`objectif ${fmt(obj.objectifs.kcal)}`} />
+          <Stat titre="Calories / jour" val={deb.joursNotes ? fmt(deb.kcal) : '–'} sous={`objectif ${fmt(deb.cibleMoyenne)}${deb.kcalSport ? ' (sport compris)' : ''}`} />
           <Stat titre="Protéines / jour" val={deb.joursNotes ? `${deb.proteines} g` : '–'} sous={`objectif ${obj.objectifs.proteines} g`} />
           <Stat titre="Poids (tendance)" val={deb.variationKg !== null ? `${deb.variationKg > 0 ? '+' : ''}${fmt(deb.variationKg, 2)} kg` : '–'} sous="sur la semaine" />
-          <Stat titre="Muscu" val={`${deb.seances} séance${deb.seances > 1 ? 's' : ''}`} sous={`${fmt(deb.volume / 1000, 1)} t soulevées`} />
+          <Stat titre="Sport" val={`${deb.seances} muscu${deb.courses ? ` · ${fmt(deb.km, 1)} km` : ''}`} sous={deb.kcalSport ? `≈ ${fmt(deb.kcalSport)} kcal brûlées` : `${fmt(deb.volume / 1000, 1)} t soulevées`} />
         </div>
         <div class="row" style="gap:6px;flex-wrap:wrap">
           <span class="tag neutre">{deb.joursNotes}/7 jours notés</span>
@@ -74,8 +74,8 @@ export function Bilan() {
         <h2>Ajustement automatique</h2>
         <div class="petit muted">
           {ajust
-            ? <>Lundi {fmtJ(ajust.ajusteLe)} : dépense mesurée {fmt(ajust.depense)} kcal/jour{ajust.ancienne ? ` (avant ${fmt(ajust.ancienne)})` : ''}. Ton objectif est maintenant de {fmt(obj.objectifs.kcal)} kcal.</>
-            : <>Chaque lundi, l’appli compare ce que tu as mangé à l’évolution de ton poids sur 3 semaines pour mesurer ta vraie dépense, puis corrige l’objectif (±150 kcal max par semaine). Il faut au moins 10 jours notés et 6 pesées.</>}
+            ? <>Lundi {fmtJ(ajust.ajusteLe)} : dépense d’un jour sans sport mesurée à {fmt(ajust.depense)} kcal{ajust.ancienne ? ` (avant ${fmt(ajust.ancienne)})` : ''}. Ton objectif est de {fmt(obj.sansSport.kcal)} kcal les jours sans sport, plus tes séances.</>
+            : <>Chaque lundi, l’appli compare ce que tu as mangé à l’évolution de ton poids sur 3 semaines, retire le sport noté, et corrige ta dépense d’un jour sans sport (±150 kcal max par semaine). Il faut au moins 10 jours notés et 6 pesées.</>}
         </div>
       </section>
     </>
