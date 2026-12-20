@@ -4,7 +4,7 @@ import { useGlisser } from './ui/glisser';
 import { chargerDonneesDeDepart } from './lib/import';
 import { chargerPaquetPerso } from './lib/sauvegarde';
 import { demarrerSynchro } from './lib/synchro';
-import { demarrerStrava, retourStrava } from './lib/strava';
+import { demarrerMontre } from './lib/montre';
 import { ajusterSiBesoin } from './lib/etat';
 import { BarreCote, Nav, useDonnees, useRoute } from './ui/base';
 import { lireProfil } from './lib/db';
@@ -24,7 +24,7 @@ export function App() {
   const { morceaux, params } = useRoute();
   const [pret, setPret] = useState(false);
   const profil = useDonnees(lireProfil);
-  useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(retourStrava).then(ajusterSiBesoin).catch(() => {}).finally(() => { setPret(true); demarrerSynchro(); demarrerStrava(); }); }, []);
+  useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(ajusterSiBesoin).catch(() => {}).finally(() => { setPret(true); demarrerSynchro(); demarrerMontre(); }); }, []);
   const [a, b, c, d] = morceaux;
   const zone = useRef<HTMLElement>(null);
   const ongletActuel = !a ? 'accueil' : ['nutrition', 'muscu', 'bilan'].includes(a) ? a : a === 'recettes' && !b ? 'recettes' : null;
