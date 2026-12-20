@@ -7,15 +7,18 @@ const CLE_REGLAGES = 'ia'; // réglages photo (clé API) : jamais exportés ni �
 export const CLE_LOCALE = 'forme-cle';
 /** Réglages propres à chaque appareil : jamais exportés ni synchronisés. */
 const LOCAL_SEULEMENT = new Set([CLE_REGLAGES, 'fond', 'paquet', 'seed-charge', 'synchro']);
+/** Connexions à des services (Strava) : voyagent chiffrées par la synchro, jamais dans un fichier de sauvegarde. */
+const SECRETS = new Set(['strava']);
 const STORES = ['aliments', 'entrees', 'seances', 'routines', 'pesees', 'courses'] as const;
 
 export const enTexte = (b: Blob) => new Promise<string>((ok) => { const f = new FileReader(); f.onload = () => ok(f.result as string); f.readAsDataURL(b); });
 
-export async function exporterDonnees(avecFond = true) {
+export async function exporterDonnees(avecFond = true, avecSecrets = false) {
   const base = await db();
   const kv: Record<string, unknown> = Object.fromEntries(await Promise.all((await base.getAllKeys('kv')).map(async (k) => [k, await base.get('kv', k)])));
   const fond = avecFond && kv.fond instanceof Blob ? await enTexte(kv.fond) : null;
   for (const k of LOCAL_SEULEMENT) delete kv[k]; // la clé API ne sort jamais de l'appareil
+  if (!avecSecrets) for (const k of SECRETS) delete kv[k];
   return {
     version: 1, exporteLe: new Date().toISOString(), kv, fond,
     aliments: await base.getAll('aliments'), entrees: await base.getAll('entrees'), seances: await base.getAll('seances'),

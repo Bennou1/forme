@@ -85,7 +85,7 @@ export function synchroniser(): Promise<void> {
       for (let essai = 0; essai < 4; essai++) {
         const enLigne = await lireEnLigne(etat.jeton);
         if (enLigne.data) await restaurerDonnees(enLigne.data);
-        const local = await exporterDonnees(false);
+        const local = await exporterDonnees(false, true);
         if (enLigne.data && signature(local) === signature(enLigne.data)) break;
         if (await envoyer(etat.jeton, local, enLigne.sha)) break;
       }

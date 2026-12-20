@@ -105,6 +105,7 @@ export interface Course {
   kcalMontre?: number;     // calories affichées par la montre (brutes)
   ressenti?: number;       // 1 (facile) à 5 (à fond)
   note?: string;
+  source?: 'strava';       // importée automatiquement (montre Garmin → Strava)
   maj: number;
   supprime?: boolean;
 }

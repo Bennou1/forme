@@ -6,6 +6,7 @@ import { decaler, lundi, nomCourse, objectifsCourants } from '../lib/etat';
 import { baseMetabolique, kcalCourse } from '../lib/objectifs';
 import type { Course, TypeCourse } from '../lib/types';
 import { Icone, fmt, useDonnees } from '../ui/base';
+import { LIEN_CREER_APPLI, connecterStrava, deconnecterStrava, importerStrava, lireStrava, type ReglagesStrava } from '../lib/strava';
 
 const TYPES: [TypeCourse, string][] = [
   ['footing', 'Footing'], ['fractionne', 'Fractionné'], ['tempo', 'Tempo'], ['longue', 'Sortie longue'],
@@ -35,12 +36,12 @@ const dateCourte = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('
 
 export function VueCourse() {
   const d = useDonnees(async () => {
-    const [courses, obj] = await Promise.all([toutesCourses(), objectifsCourants()]);
-    return { courses, obj, bmr: baseMetabolique(obj.profil, obj.poids).bmr };
+    const [courses, obj, strava] = await Promise.all([toutesCourses(), objectifsCourants(), lireStrava()]);
+    return { courses, obj, strava: strava ?? null, bmr: baseMetabolique(obj.profil, obj.poids).bmr };
   });
   const [edition, setEdition] = useState<Course | 'nouvelle' | null>(null);
   if (!d) return null;
-  const { courses, obj, bmr } = d;
+  const { courses, obj, bmr, strava } = d;
   const auj = jour();
   const cetteSemaine = courses.filter((c) => c.date >= lundi(auj));
   const kmSemaine = cetteSemaine.reduce((a, c) => a + c.distanceKm, 0);
@@ -66,6 +67,8 @@ export function VueCourse() {
         <button class="pill" onClick={() => setEdition('nouvelle')}><Icone n="plus" t={16} e={2.2} />Ajouter une course</button>
       </section>
 
+      <CarteGarmin strava={strava} />
+
       <section class="card col">
         <div class="carte-titre">Kilomètres<span class="tag neutre">8 sem.</span></div>
         <div style="display:flex;align-items:flex-end;gap:6px;height:72px" aria-label={`Kilomètres des 8 dernières semaines : ${kms.map((k) => fmt(k, 1)).join(', ')}`}>
@@ -89,7 +92,7 @@ export function VueCourse() {
           {courses.length ? courses.slice(0, 40).map((c) => (
             <button key={c.id} class="ligne" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" onClick={() => setEdition(c)}>
               <span style="min-width:0">
-                <span style="display:block;font-weight:600">{nomCourse(c)} · {fmt(c.distanceKm, 1)} km</span>
+                <span style="display:block;font-weight:600">{nomCourse(c)} · {fmt(c.distanceKm, 1)} km{c.source === 'strava' && <span class="tag neutre" style="margin-left:6px;font-size:10px;vertical-align:2px">montre</span>}</span>
                 <span class="muted petit" style="text-transform:capitalize">{dateCourte(c.date)}</span>
                 <span class="muted petit"> · {ecrireDuree(c.dureeMin)} · {allure(c.dureeMin, c.distanceKm)}/km{c.fcMoy ? ` · ${c.fcMoy} bpm` : ''}</span>
               </span>
@@ -101,6 +104,62 @@ export function VueCourse() {
 
       {edition && <FeuilleCourse course={edition === 'nouvelle' ? null : edition} poids={obj.poids} bmr={bmr} fermer={() => setEdition(null)} />}
     </>
+  );
+}
+
+/** Garmin → Strava → Forme : les courses de la montre arrivent toutes seules. */
+function CarteGarmin({ strava }: { strava: ReglagesStrava | null }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [id, setId] = useState(strava?.clientId ?? '');
+  const [secret, setSecret] = useState(strava?.secret ?? '');
+  const [etat, setEtat] = useState('');
+
+  if (strava?.rafraichir) {
+    return (
+      <section class="card col" style="gap:8px">
+        <div class="between">
+          <div class="carte-titre" style="margin:0">Montre Garmin<span class={`tag${strava.erreur ? ' neutre' : ''}`}>{strava.erreur ? 'À reconnecter' : 'Connectée'}</span></div>
+          <button class="lien petit" onClick={async () => { setEtat('Recherche…'); const n = await importerStrava(); setEtat(n ? `${n} course${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}` : 'Rien de nouveau'); }}>Actualiser</button>
+        </div>
+        <div class="muted petit">Lance une course sur ta montre : dès qu’elle est enregistrée et synchronisée avec Garmin Connect, elle arrive ici toute seule, avec la FC et les calories{strava.athlete ? ` (Strava : ${strava.athlete})` : ''}.</div>
+        {(etat || strava.erreur) && <div class="petit" style={strava.erreur && !etat ? 'color:var(--bad-fg)' : ''}>{etat || strava.erreur}</div>}
+        {strava.erreur && <button class="btn contour" onClick={() => connecterStrava(strava.clientId, strava.secret)}>Reconnecter Strava</button>}
+        <button class="lien petit" style="align-self:flex-start" onClick={async () => { if (confirm('Déconnecter Strava ? Les courses déjà importées restent.')) await deconnecterStrava(); }}>Déconnecter</button>
+      </section>
+    );
+  }
+
+  if (!ouvert) {
+    return (
+      <section class="card col" style="gap:8px">
+        <div class="carte-titre" style="margin:0">Montre Garmin</div>
+        <div class="muted petit">Fais arriver tes courses toutes seules depuis ta Forerunner, sans rien saisir.</div>
+        {strava?.erreur && <div class="petit" style="color:var(--bad-fg)">{strava.erreur}</div>}
+        <button class="btn contour" onClick={() => setOuvert(true)}>Connecter ma montre</button>
+      </section>
+    );
+  }
+
+  return (
+    <section class="card col" style="gap:10px">
+      <div class="between"><div class="carte-titre" style="margin:0">Connecter ta Garmin</div><button class="lien petit" onClick={() => setOuvert(false)}>Plus tard</button></div>
+      <div class="muted petit">Garmin passe par Strava (gratuit). À faire une seule fois, idéalement depuis ton Mac : la connexion arrive ensuite sur ton iPhone par la synchro.</div>
+      <div class="inner col" style="gap:8px;padding:12px 14px">
+        <div class="petit"><b>1.</b> Dans l’appli Garmin Connect : Plus › Paramètres › Applications tierces › Strava, et autorise l’envoi des activités.</div>
+        <div class="petit"><b>2.</b> Sur <a href={LIEN_CREER_APPLI} target="_blank" rel="noopener" style="text-decoration:underline">strava.com/settings/api</a>, crée une appli : nom « Forme », site <b>{location.origin}</b>, domaine de rappel <b>{location.hostname}</b>.</div>
+        <div class="petit"><b>3.</b> Recopie ici l’« ID client » et le « Secret client » affichés par Strava.</div>
+      </div>
+      <div class="grid2">
+        <label class="etiquette">ID client
+          <input class="champ" inputMode="numeric" placeholder="123456" value={id} onInput={(e) => setId(e.currentTarget.value)} />
+        </label>
+        <label class="etiquette">Secret client
+          <input class="champ" type="password" autoComplete="off" placeholder="a1b2c3…" value={secret} onInput={(e) => setSecret(e.currentTarget.value)} />
+        </label>
+      </div>
+      <button class="btn" disabled={!/^\d+$/.test(id.trim()) || secret.trim().length < 20} onClick={() => connecterStrava(id, secret)}>Se connecter à Strava</button>
+      <div class="muted petit">L’identifiant et le secret restent dans tes données chiffrées : ils ne servent qu’à parler à Strava.</div>
+    </section>
   );
 }
 
