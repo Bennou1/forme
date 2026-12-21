@@ -219,23 +219,30 @@ async function lireFlux(rep: Response) {
   }
 }
 
-async function estimerGemini(r: ReglagesIA, image: string, detail: string): Promise<Estimation> {
-  if (!r.cleGemini) throw new Error('Ajoute ta clé Gemini dans Profil.');
-  const modele = r.modeleGemini || MODELE_GEMINI_DEFAUT;
+/** Erreur qui vaut pour ce modèle seulement (saturé, quota du modèle épuisé, absent) : on passe au suivant. */
+class ModeleIndisponible extends Error {}
+const pause = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+async function essayerModele(cle: string, modele: string, image: string, detail: string): Promise<Estimation> {
   const o: OptionsGemini = { schema: true, reflexion: true };
-  let coupures = 0;
+  let coupures = 0, surcharges = 0;
   for (let essai = 0; essai < 5; essai++) {
     const ctrl = new AbortController();
     const minuteur = setTimeout(() => ctrl.abort(), TEMPS_MAX);
     try {
-      const rep = await appelGemini(r.cleGemini, modele, image, detail, o, ctrl.signal);
+      const rep = await appelGemini(cle, modele, image, detail, o, ctrl.signal);
       if (rep.status === 400) {
         const msg = (await rep.clone().json().catch(() => null))?.error?.message ?? '';
         // modèle qui n'accepte pas un réglage : on redemande sans
         if (o.reflexion && /think/i.test(msg)) { o.reflexion = false; continue; }
         if (o.schema && /schema/i.test(msg)) { o.schema = false; continue; }
       }
-      if ((rep.status === 500 || rep.status === 503) && coupures++ < 1) continue; // Gemini surchargé : un nouvel essai
+      if (rep.status === 500 || rep.status === 503) {
+        if (surcharges++ < 1) { await pause(1500); continue; } // pic passager : un nouvel essai
+        throw new ModeleIndisponible('saturé');
+      }
+      if (rep.status === 429) throw new ModeleIndisponible('quota');
+      if (rep.status === 404) throw new ModeleIndisponible('absent');
       if (!rep.ok) throw await erreurGemini(rep);
       const { texte, fin, bloque } = await lireFlux(rep);
       if (!texte) throw new Error(bloque || fin === 'SAFETY' ? 'Gemini n’a pas voulu analyser cette photo.' : 'Gemini n’a rien renvoyé, réessaie.');
@@ -249,7 +256,27 @@ async function estimerGemini(r: ReglagesIA, image: string, detail: string): Prom
       throw new Error(`Connexion à Gemini coupée (${(e as Error).message || 'réseau'}). Réessaie.`);
     } finally { clearTimeout(minuteur); }
   }
-  throw new Error('Gemini n’a pas pu répondre, réessaie.');
+  throw new ModeleIndisponible('saturé');
+}
+
+/** Le modèle choisi d'abord ; s'il est saturé ou à court de quota gratuit, les autres modèles Flash, tout seuls. */
+async function estimerGemini(r: ReglagesIA, image: string, detail: string): Promise<Estimation> {
+  if (!r.cleGemini) throw new Error('Ajoute ta clé Gemini dans Profil.');
+  const choisi = r.modeleGemini || MODELE_GEMINI_DEFAUT;
+  const raisons: string[] = [];
+  for (const modele of [choisi, ...PREFERES_GEMINI.filter((m) => m !== choisi)]) {
+    try {
+      const est = await essayerModele(r.cleGemini, modele, image, detail);
+      if (modele !== choisi) est.remarque = [est.remarque, `Analysé avec ${modele} (${choisi} était ${({ quota: 'à court de quota gratuit', absent: 'indisponible' } as Record<string, string>)[raisons[0]] ?? 'saturé'}).`].filter(Boolean).join(' ');
+      return est;
+    } catch (e) {
+      if (!(e instanceof ModeleIndisponible)) throw e;
+      raisons.push(e.message);
+    }
+  }
+  throw new Error(raisons.includes('quota')
+    ? 'Quota gratuit Gemini atteint sur tous les modèles pour le moment. Réessaie dans un moment ou saisis le plat à la main.'
+    : 'Tous les modèles Gemini sont saturés en ce moment. Réessaie dans quelques minutes.');
 }
 
 /** Envoie la photo (déjà réduite) au service choisi et renvoie les aliments estimés. */
