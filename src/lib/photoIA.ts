@@ -161,6 +161,7 @@ async function erreurGemini(rep: Response) {
   if (rep.status === 400 && /api key/i.test(msg)) return new Error('Clé Gemini refusée. Vérifie-la dans Profil.');
   if (rep.status === 403) return new Error('Clé Gemini refusée ou sans accès à ce modèle.');
   if (rep.status === 429) return new Error('Quota gratuit Gemini atteint pour le moment, réessaie plus tard.');
+  if (rep.status === 503 || /high demand|overload/i.test(msg)) return new Error('Gemini est saturé en ce moment, réessaie dans quelques minutes.');
   return new Error(`Gemini : ${msg || `erreur ${rep.status}`}`);
 }
 
@@ -237,7 +238,8 @@ async function essayerModele(cle: string, modele: string, image: string, detail:
         if (o.reflexion && /think/i.test(msg)) { o.reflexion = false; continue; }
         if (o.schema && /schema/i.test(msg)) { o.schema = false; continue; }
       }
-      if (rep.status === 500 || rep.status === 503) {
+      const sature = !rep.ok && /high demand|overload|unavailable|try again later/i.test((await rep.clone().json().catch(() => null))?.error?.message ?? '');
+      if (rep.status === 500 || rep.status === 503 || sature) {
         if (surcharges++ < 1) { await pause(1500); continue; } // pic passager : un nouvel essai
         throw new ModeleIndisponible('saturé');
       }
