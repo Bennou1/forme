@@ -4,13 +4,14 @@
 //    car la masse grasse est une estimation.
 //  - Dépense d'activité : pas quotidiens, effet thermique des aliments ≈ 10 %.
 //  - Sport, ajouté le jour même : course = équation ACSM (coût net ≈ 1 kcal/kg/km), ou calories de la montre
-//    moins le repos ; muscu = MET 5 du Compendium of Physical Activities moins le repos (≈ 4 kcal/kg/h).
+//    moins le repos ; muscu = travail mécanique des séries faites (voir bilanMuscu), pas la durée.
 //  - Rythme de sèche : 0,5 à 1 % du poids par semaine pour préserver le muscle (Helms et al., 2014).
 //  - Protéines : 1,6–2,2 g/kg (Morton et al., 2018 ; ISSN) ; en déficit on vise le haut (≈ 2,1 g/kg).
 //  - Lipides : ≥ 0,8 g/kg (≈ 25–30 % des calories) ; fibres : 14 g / 1 000 kcal, au moins 30 g (ANSES).
 //  - Ajustement : chaque semaine la dépense réelle est recalculée à partir de l'apport moyen et de la
 //    tendance du poids (≈ 7 700 kcal par kg), comme le font les applis de suivi « adaptatives ».
 import type { Course, EntreeRepas, Objectifs, Pesee, Profil, Seance } from './types';
+import { EXERCICES, type TypeCharge } from '../data/exercices';
 
 const KCAL_PAR_KG = 7700;
 const arrondi = (x: number, pas: number) => Math.round(x / pas) * pas;
@@ -38,11 +39,66 @@ export function kcalCourse(c: Course, poids: number, bmr: number) {
   return Math.round(poids * c.distanceKm);
 }
 
-/** Muscu : MET 5 moins le repos, sur la durée réelle de la séance (plafonnée à 2 h). */
-export function kcalMuscu(s: Seance, poids: number) {
-  if (!s.fin) return 0;
-  return Math.round((5 - 1) * poids * Math.min(2, Math.max(0, (s.fin - s.debut) / 3600000)));
+// ---------- Muscu : dépense calculée sur la performance (charges × répétitions), pas sur la durée ----------
+// Chaque répétition déplace une charge sur une certaine hauteur : c'est un travail mécanique (kg × 9,81 × m).
+// Le corps n'en convertit qu'une petite part en mouvement : en musculation, en comptant la récupération après
+// la série, il dépense environ 20 fois ce travail (rendement ≈ 5 %). On ajoute un coût par série (gainage,
+// essoufflement après l'effort ≈ 3 kcal pour 77 kg). Les temps de repos ne comptent pas.
+// Calage : une séance type de 20 séries tombe vers 150–200 kcal, comme les mesures en laboratoire (MET ≈ 3,5).
+const RENDEMENT_MUSCU = 0.05;
+const KCAL_SERIE_PAR_KG = 0.04;
+
+/** amp : hauteur parcourue par la charge (m) ; corps : part du poids du corps déplacée ; mult : nombre de charges (2 haltères) ; met : exercices en durée. */
+interface Meca { amp: number; corps?: number; mult?: number; met?: number }
+const MECA: Record<string, Meca> = {
+  '392887AA': { amp: 0.35, corps: 0.65 },          // pompes
+  '0FBF7195': { amp: 0.4 },                        // développé couché
+  '3A6FA3D1': { amp: 0.45 },                       // développé incliné
+  '78683336': { amp: 0.4 },                        // écarté machine
+  '94B7239B': { amp: 0.35 },                       // extension triceps corde
+  '28BB4A95': { amp: 0.4, corps: 0.95 },           // dips
+  'D2387AB1': { amp: 0.6 },                        // tirage bras tendus
+  '1B2B1E7C': { amp: 0.55, corps: 1 },             // tractions
+  '729237D1': { amp: 0.55, corps: 1 },             // tractions lestées (poids du corps + lest)
+  '1DF4A847': { amp: 0.4 },                        // rowing assis
+  '23E92538': { amp: 0.4 },                        // rowing haltère
+  'ADA8623C': { amp: 0.35 },                       // curl poulie
+  'B09A1304': { amp: 0.45 },                       // développé militaire
+  '422B08F1': { amp: 0.5, mult: 2 },               // élévations latérales : un haltère dans chaque main
+  'BE289E45': { amp: 0.5 },                        // élévation latérale poulie
+  '9264ADA1': { amp: 0.45 },                       // oiseau poulie
+  '213AB238': { amp: 0, met: 6 },                  // vélo
+  '75A4F6C4': { amp: 0.4 },                        // leg extension
+  'B8127AD1': { amp: 0.4 },                        // leg curl
+  '1E42FD5F': { amp: 0.4, corps: 0.8 },            // hack squat : la charge et le corps montent
+  'C7973E0E': { amp: 0.35 },                       // presse à 45°
+  '8BEBFED6': { amp: 0.3 },                        // adducteurs
+};
+const MECA_DEFAUT: Record<TypeCharge, Meca> = { charge: { amp: 0.45 }, pdc: { amp: 0.4, corps: 0.7 }, leste: { amp: 0.5, corps: 1 }, duree: { amp: 0, met: 4 } };
+
+export interface BilanMuscu { kcal: number; series: number; tonnage: number }
+
+/** Dépense d'une séance d'après les séries faites : charges, répétitions et poids du corps déplacé. */
+export function bilanMuscu(s: Seance, poids: number): BilanMuscu {
+  let joules = 0, kcalFixe = 0, series = 0, tonnage = 0;
+  for (const ex of s.exercices) {
+    const type = EXERCICES.find((e) => e.id === ex.exerciceId)?.type ?? 'charge';
+    const m = MECA[ex.exerciceId] ?? MECA_DEFAUT[type];
+    for (const x of ex.series) {
+      if (!x.faite) continue;
+      series++;
+      kcalFixe += KCAL_SERIE_PAR_KG * poids;
+      if (m.met) { kcalFixe += (m.met - 1) * poids * Math.min(3600, Math.max(0, x.duree ?? 0)) / 3600; continue; }
+      const reps = Math.min(100, Math.max(0, x.reps ?? 0));
+      const kg = Math.min(500, Math.max(0, x.kg ?? 0)) * (m.mult ?? 1);
+      tonnage += kg * reps;
+      joules += (kg + (m.corps ?? 0) * poids) * 9.81 * m.amp * reps;
+    }
+  }
+  return { kcal: Math.min(1000, Math.round(joules / RENDEMENT_MUSCU / 4184 + kcalFixe)), series, tonnage: Math.round(tonnage) };
 }
+
+export const kcalMuscu = (s: Seance, poids: number) => (s.fin ? bilanMuscu(s, poids).kcal : 0);
 
 export type Sport = Objectifs['sport'];
 export const SANS_SPORT: Sport = { kcal: 0, detail: [] };
@@ -76,7 +132,7 @@ export function calculerObjectifs(p: Profil, poids: number, reposMesure?: number
       reposMesure
         ? `Jour sans sport : dépense mesurée sur tes 3 dernières semaines ≈ ${r(reposMesure)} kcal (ta balance corrige l’estimation chaque lundi).`
         : `Jour sans sport : pas ≈ ${r(est.pas)} kcal · petits mouvements ≈ ${r(est.bouger)} · digestion ≈ 10 % → ≈ ${r(est.repos)} kcal.`,
-      `Sport ajouté le jour même : course ≈ 1 kcal par kg et par km (${r(poids)} kcal pour 1 km à ton poids), muscu ≈ ${r(4 * poids)} kcal par heure de séance.`,
+      `Sport ajouté le jour même : course ≈ 1 kcal par kg et par km (${r(poids)} kcal pour 1 km à ton poids), muscu calculée sur ce que tu soulèves (charges × répétitions, poids du corps compris), ≈ 150 à 200 kcal pour une séance de 20 séries.`,
       p.objectif === 'seche'
         ? `Sèche ${p.rythme} : −${r(deficitVise(p, poids))} kcal / jour, soit ≈ ${(poids * { doux: 0.005, moyen: 0.0075, rapide: 0.01 }[p.rythme]).toFixed(2).replace('.', ',')} kg par semaine.`
         : 'Objectif : stabiliser le poids.',

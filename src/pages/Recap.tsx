@@ -41,7 +41,7 @@ export function Recap({ id }: { id: string }) {
           <div class="pill-macro"><b>{fmt(vol / 1000, 2)} t</b><span>Volume</span></div>
           <div class="pill-macro"><b>{seriesFaites(s)}</b><span>Séries</span></div>
         </div>
-        {poids && s.fin && <div class="muted petit">≈ {fmt(kcalMuscu(s, poids))} kcal dépensées, ajoutées à ton objectif de calories {new Date(s.debut).toDateString() === new Date().toDateString() ? 'du jour' : 'de ce jour-là'}.</div>}
+        {poids && s.fin && <div class="muted petit">≈ {fmt(kcalMuscu(s, poids))} kcal dépensées d’après ce que tu as soulevé (charges × répétitions, poids du corps compris), ajoutées à ton objectif de calories {new Date(s.debut).toDateString() === new Date().toDateString() ? 'du jour' : 'de ce jour-là'}.</div>}
         {volAvant !== null && volAvant > 0 && (
           <div class="petit muted">{vol >= volAvant ? '+' : ''}{fmt(((vol - volAvant) / volAvant) * 100)} % de volume par rapport à la dernière « {precedente!.titre} »</div>
         )}

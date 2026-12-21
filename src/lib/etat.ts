@@ -44,7 +44,7 @@ export async function sportParJour(debut: string, fin: string, poids: number, bm
   };
   for (const s of seances) {
     const d = jour(new Date(s.debut));
-    if (s.fin && d >= debut && d <= fin) ajouter(d, `Muscu ${Math.round((s.fin - s.debut) / 60000)} min`, kcalMuscu(s, poids));
+    if (s.fin && d >= debut && d <= fin) ajouter(d, `Muscu ${seriesFaites(s)} séries`, kcalMuscu(s, poids));
   }
   for (const c of courses) ajouter(c.date, `${nomCourse(c)} ${String(Math.round(c.distanceKm * 10) / 10).replace('.', ',')} km`, kcalCourse(c, poids, bmr));
   return parJour;
