@@ -164,38 +164,92 @@ async function erreurGemini(rep: Response) {
   return new Error(`Gemini : ${msg || `erreur ${rep.status}`}`);
 }
 
-async function appelGemini(cle: string, modele: string, image: string, detail: string, avecSchema: boolean) {
-  return fetch(`${GEMINI}/models/${encodeURIComponent(modele)}:generateContent`, {
+const TEMPS_MAX = 150_000;
+
+interface OptionsGemini { schema: boolean; reflexion: boolean }
+
+/** Réponse en flux (SSE) : Gemini envoie ses résumés de réflexion au fil de l'eau, ce qui garde la connexion
+ *  vivante (Safari sur iPhone coupe une requête qui ne reçoit rien pendant ~60 s). Réflexion courte = plus rapide. */
+function appelGemini(cle: string, modele: string, image: string, detail: string, o: OptionsGemini, signal: AbortSignal) {
+  return fetch(`${GEMINI}/models/${encodeURIComponent(modele)}:streamGenerateContent?alt=sse`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': cle },
+    signal,
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [
         { inline_data: { mime_type: 'image/jpeg', data: image } },
-        { text: consigne(detail) + (avecSchema ? '' : `\nFormat JSON attendu (schéma) : ${JSON.stringify(SCHEMA)}`) },
+        { text: consigne(detail) + (o.schema ? '' : `\nFormat JSON attendu (schéma) : ${JSON.stringify(SCHEMA)}`) },
       ] }],
-      generationConfig: { responseMimeType: 'application/json', ...(avecSchema ? { responseJsonSchema: SCHEMA } : {}) },
+      generationConfig: {
+        responseMimeType: 'application/json',
+        ...(o.schema ? { responseJsonSchema: SCHEMA } : {}),
+        ...(o.reflexion ? { thinkingConfig: { includeThoughts: true, ...(/gemini-[12]\./.test(modele) ? {} : { thinkingLevel: 'low' }) } } : {}),
+      },
     }),
   });
+}
+
+interface MorceauGemini {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+}
+
+/** Lit le flux « data: {...} » et ne garde que le texte de la réponse (pas les résumés de réflexion). */
+async function lireFlux(rep: Response) {
+  let texte = '', tampon = '', fin = '', bloque = '';
+  const traiter = (ligne: string) => {
+    if (!ligne.startsWith('data:')) return;
+    let m: MorceauGemini;
+    try { m = JSON.parse(ligne.slice(5)); } catch { return; }
+    if (m.promptFeedback?.blockReason) bloque = m.promptFeedback.blockReason;
+    const c = m.candidates?.[0];
+    if (c?.finishReason) fin = c.finishReason;
+    for (const p of c?.content?.parts ?? []) if (!p.thought && p.text) texte += p.text;
+  };
+  if (!rep.body) { (await rep.text()).split(/\r?\n/).forEach(traiter); return { texte, fin, bloque }; }
+  const lecteur = rep.body.getReader();
+  const decodeur = new TextDecoder();
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    tampon += decodeur.decode(value, { stream: !done });
+    const lignes = tampon.split(/\r?\n/);
+    tampon = done ? '' : lignes.pop() ?? '';
+    lignes.forEach(traiter);
+    if (done) return { texte, fin, bloque };
+  }
 }
 
 async function estimerGemini(r: ReglagesIA, image: string, detail: string): Promise<Estimation> {
   if (!r.cleGemini) throw new Error('Ajoute ta clé Gemini dans Profil.');
   const modele = r.modeleGemini || MODELE_GEMINI_DEFAUT;
-  let rep: Response;
-  try {
-    rep = await appelGemini(r.cleGemini, modele, image, detail, true);
-    // si ce modèle n'accepte pas le schéma, on redemande avec le schéma écrit dans la consigne
-    if (rep.status === 400) {
-      const msg = (await rep.clone().json().catch(() => null))?.error?.message ?? '';
-      if (/schema/i.test(msg)) rep = await appelGemini(r.cleGemini, modele, image, detail, false);
-    }
-  } catch { throw new Error('Pas de connexion à Gemini.'); }
-  if (!rep.ok) throw await erreurGemini(rep);
-  const d = await rep.json();
-  const cand = d?.candidates?.[0];
-  const texte = (cand?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('') || d?.output_text || '';
-  if (!texte) throw new Error(d?.promptFeedback?.blockReason || cand?.finishReason === 'SAFETY' ? 'Gemini n’a pas voulu analyser cette photo.' : 'Gemini n’a rien renvoyé, réessaie.');
-  return nettoyer(lireJSON(texte));
+  const o: OptionsGemini = { schema: true, reflexion: true };
+  let coupures = 0;
+  for (let essai = 0; essai < 5; essai++) {
+    const ctrl = new AbortController();
+    const minuteur = setTimeout(() => ctrl.abort(), TEMPS_MAX);
+    try {
+      const rep = await appelGemini(r.cleGemini, modele, image, detail, o, ctrl.signal);
+      if (rep.status === 400) {
+        const msg = (await rep.clone().json().catch(() => null))?.error?.message ?? '';
+        // modèle qui n'accepte pas un réglage : on redemande sans
+        if (o.reflexion && /think/i.test(msg)) { o.reflexion = false; continue; }
+        if (o.schema && /schema/i.test(msg)) { o.schema = false; continue; }
+      }
+      if ((rep.status === 500 || rep.status === 503) && coupures++ < 1) continue; // Gemini surchargé : un nouvel essai
+      if (!rep.ok) throw await erreurGemini(rep);
+      const { texte, fin, bloque } = await lireFlux(rep);
+      if (!texte) throw new Error(bloque || fin === 'SAFETY' ? 'Gemini n’a pas voulu analyser cette photo.' : 'Gemini n’a rien renvoyé, réessaie.');
+      if (fin === 'MAX_TOKENS') throw new Error('Réponse coupée, réessaie.');
+      return nettoyer(lireJSON(texte));
+    } catch (e) {
+      if (!(e instanceof TypeError) && (e as Error).name !== 'AbortError') throw e; // erreur déjà expliquée
+      if (ctrl.signal.aborted) throw new Error('Gemini met trop de temps à répondre. Réessaie, ou choisis un modèle « lite » dans Profil.');
+      if (!navigator.onLine) throw new Error('Pas de réseau sur le téléphone. Réessaie une fois connecté.');
+      if (coupures++ < 1) continue; // connexion coupée : un nouvel essai automatique
+      throw new Error(`Connexion à Gemini coupée (${(e as Error).message || 'réseau'}). Réessaie.`);
+    } finally { clearTimeout(minuteur); }
+  }
+  throw new Error('Gemini n’a pas pu répondre, réessaie.');
 }
 
 /** Envoie la photo (déjà réduite) au service choisi et renvoie les aliments estimés. */
