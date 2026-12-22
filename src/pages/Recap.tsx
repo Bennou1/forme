@@ -66,7 +66,7 @@ export function Recap({ id }: { id: string }) {
         <Corps niveaux={normaliser(parMuscle)} />
         <div class="row" style="flex-wrap:wrap;gap:6px">
           {(Object.entries(parMuscle) as [Muscle, number][]).sort((a, b) => b[1] - a[1]).map(([m, n]) => (
-            <span key={m} class={`tag${n >= 6 ? '' : ' neutre'}`}>{NOM_MUSCLE[m]} · {fmt(n, 1)} séries</span>
+            <span key={m} class={`tag${n >= 6 ? '' : ' neutre'}`}>{NOM_MUSCLE[m]} · {fmt(n, 1)} série{n >= 2 ? 's' : ''}</span>
           ))}
         </div>
       </section>

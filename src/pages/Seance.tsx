@@ -82,7 +82,7 @@ export function SeanceEnCours({ id }: { id: string }) {
 
       {ajout && <ChoixExercice fermer={() => setAjout(false)} choisir={(x) => {
         const avant = derniereFois(toutes, x.id, s.debut)?.series;
-        const series: Serie[] = avant?.length ? avant.map((y) => ({ ...y, faite: false })) : [1, 2, 3].map(() => ({ kg: null, reps: null, duree: x.type === 'duree' ? 300 : null, faite: false }));
+        const series: Serie[] = avant?.length ? avant.map((y) => ({ ...y, faite: false })) : [1, 2, 3].map(() => ({ kg: null, reps: null, duree: x.type === 'duree' ? (x.principaux[0] === 'cardio' ? 300 : 60) : null, faite: false }));
         maj({ ...s, exercices: [...s.exercices, { exerciceId: x.id, nom: x.nom, series }] });
         setAjout(false);
       }} />}
@@ -155,7 +155,7 @@ export function EditeurSeries({ e, type, precedent, onChange }: { e: ExerciceSea
 
 const simplifier = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 
-function ChoixExercice({ fermer, choisir }: { fermer: () => void; choisir: (x: Exercice) => void }) {
+export function ChoixExercice({ fermer, choisir }: { fermer: () => void; choisir: (x: Exercice) => void }) {
   const [q, setQ] = useState('');
   const [creation, setCreation] = useState(false);
   const perso = useDonnees(exercicesPerso) ?? [];

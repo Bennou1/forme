@@ -1,5 +1,5 @@
 // Import automatique des courses de la montre : Garmin Connect → intervals.icu (gratuit) → Forme.
-// Une seule clé API, copiée par Ben depuis intervals.icu › Settings › Developer Settings.
+// Une seule clé API, copiée depuis intervals.icu › Settings › Developer Settings.
 // Elle voyage chiffrée par la synchro (une connexion suffit pour l'iPhone et le Mac), jamais dans un fichier de sauvegarde.
 import { db, ecrire, lire, signaler } from './db';
 import { ecrirePasMontre, lirePasMontre, type ReglagesGarmin } from './pas';

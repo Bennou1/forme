@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useState } from 'preact/hooks';
 import { RECETTES, macrosRecette } from '../data/recettes';
 import { urlImage } from '../lib/recettes';
 import { exercice } from '../data/exercices';
@@ -10,6 +11,7 @@ import { Icone, JaugeMacro, MACROS, fmt, pct, useDonnees } from '../ui/base';
 import { causePas, kmPas, lirePasMontre, pasParDate } from '../lib/pas';
 import { Regularite, lancer } from './Muscu';
 import { heure } from './Pas';
+import { synchroPossible } from '../lib/synchro';
 
 const NOM_COURT: Record<string, string> = { petitdej: 'Petit-déj', dejeuner: 'Déjeuner', gouter: 'Goûter', diner: 'Dîner' };
 
@@ -81,6 +83,8 @@ export function Accueil() {
           <Icone n="fleche" />
         </a>
       )}
+
+      <RappelSauvegarde pesees={pesees.length} seances={terminees.length} />
 
       <div class="tableau">
         {/* Calories : l'anneau principal */}
@@ -191,6 +195,19 @@ export function Accueil() {
         )}
       </div>
     </>
+  );
+}
+
+/** Sans synchro, tout est sur ce seul appareil : rappel de sauvegarde une fois par mois, dès qu'il y a de quoi perdre. */
+function RappelSauvegarde({ pesees, seances }: { pesees: number; seances: number }) {
+  const [vu, setVu] = useState(false);
+  const der = Number(localStorage.getItem('sauvegarde-le') ?? 0);
+  if (vu || synchroPossible() || pesees + seances < 6 || Date.now() - der < 30 * 86400000) return null;
+  return (
+    <section class="card col" style="gap:10px">
+      <div><b>Mets tes données à l’abri</b><div class="muted petit" style="margin-top:3px">Elles sont seulement sur cet appareil. Un fichier de sauvegarde par mois suffit.</div></div>
+      <div class="row"><a class="btn petit" href="#/profil?vers=donnees">Sauvegarder</a><button class="btn contour petit" onClick={() => { localStorage.setItem('sauvegarde-le', String(Date.now() - 23 * 86400000)); setVu(true); }}>Plus tard</button></div>
+    </section>
   );
 }
 

@@ -90,7 +90,9 @@ export interface Routine {
   id: string;
   titre: string;
   exercices: { exerciceId: string; nom: string; series: { kg: number | null; reps: number | null; duree?: number | null }[] }[];
+  creee?: number;          // ms ; créée ou modifiée dans l'appli (absent : reprise de Hevy)
   maj: number;
+  supprime?: boolean;
 }
 
 export type TypeCourse = 'footing' | 'fractionne' | 'tempo' | 'longue' | 'competition' | 'trail' | 'tapis';

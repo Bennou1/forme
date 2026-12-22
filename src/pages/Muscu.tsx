@@ -63,6 +63,7 @@ export function Muscu({ vue }: { vue?: string }) {
         ) : (
           <>
             <div class="gros" style="font-size:24px">Première séance</div>
+            <a class="pill blanche" href="#/programmes">Choisir un programme</a>
             <button class="pill" onClick={() => lancer()}>Commencer une séance libre</button>
           </>
         )}
@@ -72,16 +73,16 @@ export function Muscu({ vue }: { vue?: string }) {
 
       {routines.length > 0 && (
         <section class="shell" aria-label="Mes routines">
-          <div class="entete"><span>Mes routines</span></div>
+          <div class="entete"><span>Mes routines</span><a class="petit" href="#/programmes" style="color:var(--fg);font-weight:600">Ajouter</a></div>
           <div class="inner">
             {routines.map((r) => {
               const der = derniereDe(r.id);
               return (
                 <div class="ligne" key={r.id}>
-                  <span style="min-width:0">
+                  <a href={`#/routine/${encodeURIComponent(r.id)}`} style="min-width:0;flex:1;text-decoration:none">
                     <span style="display:block;font-weight:600">{r.titre}</span>
-                    <span class="muted petit">{r.exercices.length} exercices · {der ? `dernière fois ${dateCourte(der)}` : 'jamais faite'}</span>
-                  </span>
+                    <span class="muted petit">{r.exercices.length} exercice{r.exercices.length > 1 ? 's' : ''} · {der ? `dernière fois ${dateCourte(der)}` : 'jamais faite'} · modifier</span>
+                  </a>
                   <button class="chip" onClick={() => lancer(r)} aria-label={`Commencer ${r.titre}`}><Icone n="lecture" t={12} plein />&nbsp;Go</button>
                 </div>
               );
@@ -91,7 +92,7 @@ export function Muscu({ vue }: { vue?: string }) {
       )}
 
       <section class="shell" aria-label="Historique">
-        <div class="entete"><span>Historique</span><span class="petit">{terminees.length} séances</span></div>
+        <div class="entete"><span>Historique</span><span class="petit">{terminees.length} séance{terminees.length > 1 ? 's' : ''}</span></div>
         <div class="inner">
           {terminees.length ? terminees.slice(0, 30).map((s) => <LigneSeance key={s.id} s={s} />) : <div class="vide">Tes séances terminées apparaîtront ici.</div>}
         </div>
@@ -105,7 +106,7 @@ function LigneSeance({ s }: { s: Seance }) {
     <a class="ligne" href={`#/recap/${s.id}`}>
       <span style="min-width:0">
         <span style="display:block;font-weight:600">{s.titre}</span>
-        <span class="muted petit">{dateCourte(s.debut)} · {duree(s)} min · {seriesFaites(s)} séries</span>
+        <span class="muted petit">{dateCourte(s.debut)} · {duree(s)} min · {seriesFaites(s)} série{seriesFaites(s) > 1 ? 's' : ''}</span>
       </span>
       <span class="row" style="gap:6px;white-space:nowrap"><span style="font-weight:600">{fmt(volumeSeance(s) / 1000, 1)} t</span><Icone n="fleche" t={16} /></span>
     </a>

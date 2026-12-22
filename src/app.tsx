@@ -23,18 +23,24 @@ import { Profil } from './pages/Profil';
 import { PhotoPlat } from './pages/PhotoPlat';
 import { Pas } from './pages/Pas';
 import { Physique } from './pages/Physique';
-import { LienPerso } from './ui/LienPerso';
+import { Bienvenue } from './pages/Bienvenue';
+import { EditeurRoutine, Programmes } from './pages/Routines';
+import { EtapesInstallation } from './ui/Installation';
+import { appareil, installee } from './lib/partage';
+import { CLE_LOCALE } from './lib/sauvegarde';
 
 export function App() {
   const { morceaux, params } = useRoute();
   const [pret, setPret] = useState(false);
-  const profil = useDonnees(lireProfil);
+  const profil = useDonnees(async () => (await lireProfil()) ?? null); // null : aucun profil ; undefined : en lecture
   useEffect(() => { chargerPaquetPerso().then(chargerDonneesDeDepart).then(chargerExercicesPerso).then(ajusterSiBesoin).catch(() => {}).finally(() => { setPret(true); demarrerSynchro(); demarrerMontre(); garderImages(); }); }, []);
   const [a, b, c, d] = morceaux;
   const zone = useRef<HTMLElement>(null);
   const ongletActuel = !a ? 'accueil' : ['nutrition', 'muscu', 'bilan'].includes(a) ? a : a === 'recettes' && !b ? 'recettes' : null;
   useGlisser(zone, ongletActuel, pret ? morceaux.join('/') || 'accueil' : '');
-  if (!pret) return null;
+  if (!pret || profil === undefined) return null;
+  // Première ouverture : on guide. (Avec un lien perso, le profil arrive tout seul, éventuellement après la synchro.)
+  if (!profil?.prenom && !localStorage.getItem(CLE_LOCALE)) return <main ref={zone} class="app sans-nav"><Protection cle="bienvenue"><Bienvenue /></Protection></main>;
 
   let page, onglet: string | null = null;
   switch (a) {
@@ -44,6 +50,8 @@ export function App() {
     case 'photo': page = <PhotoPlat repas={params.get('repas') ?? 'dejeuner'} date={params.get('date') ?? undefined} />; break;
     case 'muscu': page = <Muscu vue={params.get('vue') ?? undefined} />; onglet = 'muscu'; break;
     case 'seance': page = <SeanceEnCours id={b} />; break;
+    case 'programmes': page = <Programmes />; break;
+    case 'routine': page = <EditeurRoutine key={b} id={b ?? 'nouvelle'} />; break;
     case 'exercice': page = <FicheExercice id={decodeURIComponent(b)} seance={params.get('seance') ?? undefined} />; break;
     case 'recap': page = <Recap id={b} />; break;
     case 'recettes':
@@ -61,7 +69,6 @@ export function App() {
   return (
     <>
       <main ref={zone} class={`app${onglet ? '' : ' sans-nav'}${a === undefined ? ' large' : ''}`}>
-        {a === undefined && <LienPerso />}
         {a === undefined && <Installer />}
         <Protection cle={morceaux.join('/')}>{page}</Protection>
       </main>
@@ -89,16 +96,15 @@ class Protection extends Component<{ cle: string; children: ComponentChildren },
   }
 }
 
-/** Dans Safari sur iPhone : rappel pour installer l'appli (plein écran, hors ligne). */
+/** Sur téléphone, dans le navigateur : rappel pour installer l'appli (plein écran, hors ligne). */
 function Installer() {
-  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  const installee = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
   const [vu, setVu] = useState(localStorage.getItem('installer-vu') === '1');
-  if (!iphone || installee || vu) return null;
+  if (appareil() === 'ordinateur' || installee() || vu) return null;
   return (
     <section class="card col" style="gap:8px">
-      <div class="between"><b>Installe Forme sur ton iPhone</b><button class="lien petit" style="min-height:0" onClick={() => { localStorage.setItem('installer-vu', '1'); setVu(true); }}>Plus tard</button></div>
-      <div class="muted petit">Touche <b>Partager</b> en bas de Safari, puis <b>« Sur l’écran d’accueil »</b>. Forme s’ouvrira en plein écran, même sans réseau.</div>
+      <div class="between"><b>Installe Forme sur ton téléphone</b><button class="lien petit" style="min-height:0" onClick={() => { localStorage.setItem('installer-vu', '1'); setVu(true); }}>Plus tard</button></div>
+      <div class="petit"><EtapesInstallation /></div>
+      <div class="muted petit">{appareil() === 'iphone' ? 'Fais d’abord une sauvegarde dans Profil : l’appli installée démarre vide, tu la restaureras dedans.' : 'Forme s’ouvrira en plein écran, même sans réseau.'}</div>
     </section>
   );
 }

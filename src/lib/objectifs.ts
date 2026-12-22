@@ -73,6 +73,14 @@ const MECA: Record<string, Meca> = {
   '1E42FD5F': { amp: 0.4, corps: 0.8 },            // hack squat : la charge et le corps montent
   'C7973E0E': { amp: 0.35 },                       // presse à 45°
   '8BEBFED6': { amp: 0.3 },                        // adducteurs
+  // Bases ajoutées pour les programmes. mult 2 : un haltère dans chaque main ou chaque jambe à son tour.
+  'squat-barre': { amp: 0.55, corps: 0.8 }, 'goblet': { amp: 0.5, corps: 0.8 }, 'squat-pdc': { amp: 0.5, corps: 0.8 },
+  'fentes-halteres': { amp: 0.45, corps: 1.6, mult: 4 }, 'fentes-pdc': { amp: 0.45, corps: 1.6 },
+  'souleve': { amp: 0.55, corps: 0.5 }, 'hip-thrust': { amp: 0.35, corps: 0.4 }, 'pont-fessier': { amp: 0.25, corps: 0.5 },
+  'couche-barre': { amp: 0.4 }, 'incline-halteres': { amp: 0.45, mult: 2 }, 'militaire-halteres': { amp: 0.5, mult: 2 },
+  'rowing-un-bras': { amp: 0.45, mult: 2 }, 'curl-halteres': { amp: 0.4, mult: 2 }, 'leg-curl-assis': { amp: 0.4 },
+  'pompes-inclinees': { amp: 0.35, corps: 0.45 }, 'dips-banc': { amp: 0.3, corps: 0.6 },
+  'superman': { amp: 0.15, corps: 0.4 }, 'crunch': { amp: 0.2, corps: 0.3 }, 'mountain': { amp: 0, met: 8 },
 };
 const MECA_DEFAUT: Record<TypeCharge, Meca> = { charge: { amp: 0.45 }, pdc: { amp: 0.4, corps: 0.7 }, leste: { amp: 0.5, corps: 1 }, duree: { amp: 0, met: 4 } };
 
@@ -103,12 +111,24 @@ export const kcalMuscu = (s: Seance, poids: number) => (s.fin ? bilanMuscu(s, po
 export type Sport = Objectifs['sport'];
 export const SANS_SPORT: Sport = { kcal: 0, detail: [] };
 
+export const imc = (p: Profil, poids: number) => poids / (p.tailleCm / 100) ** 2;
+
+/** Garde-fous : pas de déficit avant 18 ans ni en dessous d'un IMC de 18,5, et jamais moins qu'un minimum par jour. */
+export const secheBloquee = (p: Profil, poids: number) => (p.age < 18 ? 'mineur' : imc(p, poids) < 18.5 ? 'maigreur' : null);
+const PLANCHER = { homme: 1500, femme: 1200 };
+
 export function deficitVise(p: Profil, poids: number) {
-  if (p.objectif === 'maintien') return 0;
+  if (p.objectif === 'maintien' || (p.objectif === 'seche' && secheBloquee(p, poids))) return 0;
   const pctSemaine = { doux: 0.005, moyen: 0.0075, rapide: 0.01 }[p.rythme];
   const kgSemaine = poids * pctSemaine;
   const kcalJour = (kgSemaine * KCAL_PAR_KG) / 7;
   return p.objectif === 'seche' ? kcalJour : -Math.min(kcalJour, 300) * 0.6;
+}
+
+/** Perte de poids attendue par semaine (kg), une fois les plafonds appliqués. */
+export function perteParSemaine(p: Profil, poids: number) {
+  const { repos } = depenseEstimee(p, poids);
+  return (Math.max(0, Math.min(deficitVise(p, poids), repos * 0.25, repos - PLANCHER[p.sexe])) * 7) / KCAL_PAR_KG;
 }
 
 /**
@@ -118,10 +138,15 @@ export function deficitVise(p: Profil, poids: number) {
 export function calculerObjectifs(p: Profil, poids: number, reposMesure?: number, sport: Sport = SANS_SPORT): Objectifs {
   const est = depenseEstimee(p, poids);
   const repos = reposMesure ?? est.repos;
-  const base = arrondi(repos - deficitVise(p, poids), 50);
+  const deficit = Math.min(deficitVise(p, poids), repos * 0.25); // jamais plus d'un quart de la dépense
+  const voulu = arrondi(repos - deficit, 50);
+  const base = deficit > 0 ? Math.max(voulu, PLANCHER[p.sexe]) : voulu;
+  const bloque = p.objectif === 'seche' ? secheBloquee(p, poids) : null;
+  // Protéines et lipides : au-delà d'un IMC de 27, on compte sur le poids correspondant (le gras en plus n'en demande pas).
+  const poidsUtile = Math.min(poids, 27 * (p.tailleCm / 100) ** 2);
   const kcal = base + arrondi(sport.kcal, 10);
-  const proteines = arrondi(poids * (p.objectif === 'seche' ? 2.1 : 1.8), 5);
-  const lipides = arrondi(Math.max(poids * 0.85, (base * 0.25) / 9), 5);
+  const proteines = arrondi(poidsUtile * (p.objectif === 'seche' ? 2.1 : 1.8), 5);
+  const lipides = arrondi(Math.max(poidsUtile * 0.85, (base * 0.25) / 9), 5);
   const glucides = arrondi(Math.max(0, (kcal - proteines * 4 - lipides * 9) / 4), 5);
   const fibres = Math.max(30, arrondi((base / 1000) * 14, 1));
   const r = (x: number) => Math.round(x).toLocaleString('fr-FR');
@@ -133,8 +158,13 @@ export function calculerObjectifs(p: Profil, poids: number, reposMesure?: number
         ? `Jour sans sport : dépense mesurée sur tes 3 dernières semaines ≈ ${r(reposMesure)} kcal (ta balance corrige l’estimation chaque lundi).`
         : `Jour sans sport : pas ≈ ${r(est.pas)} kcal · petits mouvements ≈ ${r(est.bouger)} · digestion ≈ 10 % → ≈ ${r(est.repos)} kcal.`,
       `Sport ajouté le jour même : course ≈ 1 kcal par kg et par km (${r(poids)} kcal pour 1 km à ton poids), muscu calculée sur ce que tu soulèves (charges × répétitions, poids du corps compris), ≈ 150 à 200 kcal pour une séance de 20 séries.`,
-      p.objectif === 'seche'
-        ? `Sèche ${p.rythme} : −${r(deficitVise(p, poids))} kcal / jour, soit ≈ ${(poids * { doux: 0.005, moyen: 0.0075, rapide: 0.01 }[p.rythme]).toFixed(2).replace('.', ',')} kg par semaine.`
+      bloque ? (bloque === 'mineur'
+        ? 'Avant 18 ans, Forme ne propose pas de manger moins : l’objectif stabilise ton poids. Parles-en à un médecin si tu veux en perdre.'
+        : 'Ton poids est déjà bas pour ta taille : Forme ne propose pas de manger moins, l’objectif stabilise ton poids.')
+      : base > voulu ? `Ton objectif est remonté à ${r(base)} kcal : en dessous, il est difficile de couvrir ses besoins sans suivi médical. La perte sera plus lente.`
+      : p.objectif === 'seche'
+        ? `Perte de gras, rythme ${p.rythme} : −${r(deficit)} kcal / jour, soit ≈ ${((deficit * 7) / KCAL_PAR_KG).toFixed(2).replace('.', ',')} kg par semaine.`
+        : p.objectif === 'masse' ? `Prise de muscle : +${r(-deficit)} kcal / jour pour construire sans prendre trop de gras.`
         : 'Objectif : stabiliser le poids.',
       `Protéines ${proteines} g (≈ ${(proteines / poids).toFixed(1).replace('.', ',')} g/kg), lipides ${lipides} g, fibres ${fibres} g ; le sport ajoute des glucides.`,
     ],

@@ -81,7 +81,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .tag.warn { background: var(--warn); color: var(--warn-fg); }
 .tag.bad { background: var(--bad); color: var(--bad-fg); }
 .tag.neutre { background: var(--raise); color: var(--muted); }
-.chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: transparent; font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; }
 .chip.actif { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
 
 .btn { height: 54px; border: 0; border-radius: 27px; background: var(--ink); color: var(--ink-fg); font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; width: 100%; }
@@ -246,3 +246,25 @@ video.scan { width: 100%; height: 100%; display: block; background: #000; object
 .pill-macro .puce { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin: 6px 0 4px; }
 .defile { scrollbar-width: none; }
 .defile::-webkit-scrollbar { display: none; }
+
+/* ---------- Premier lancement ---------- */
+.bienvenue { display: flex; flex-direction: column; gap: 16px; flex: 1; width: 100%; max-width: 520px; margin: 0 auto; }
+.bienvenue .titre-statut { font-size: 32px; }
+.bienvenue .card { padding: 16px; }
+.progres { display: flex; gap: 6px; }
+.progres i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.progres i.fait { background: var(--ink); }
+.etapes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.etapes li { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; }
+.etapes .numero { width: 24px; height: 24px; flex: none; border-radius: 12px; background: var(--ink); color: var(--ink-fg); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.choix { display: flex; gap: 8px; }
+.choix.colonne { flex-direction: column; }
+.choix button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 10px 8px; border: 1px solid var(--line); border-radius: 16px; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; text-align: center; }
+.choix.colonne button { flex: none; align-items: flex-start; text-align: left; padding: 14px 16px; background: var(--card); }
+.choix b { font-size: 14px; }
+.choix span { font-size: 12px; color: var(--muted); line-height: 1.35; }
+.choix button.actif { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+.choix button.actif span { color: inherit; opacity: .72; }
+.rond:disabled { opacity: .4; }
+:root[data-theme='verre'] .choix.colonne button { -webkit-backdrop-filter: var(--verre); backdrop-filter: var(--verre); }
+:root[data-theme='verre'] .choix.colonne button.actif { background: var(--ink); }

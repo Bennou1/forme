@@ -18,9 +18,10 @@ export async function demarrerSeance(routine?: Routine) {
   const enCours = seances.find((s) => !s.fin && s.source === 'app');
   if (enCours) return enCours.id;
   const exercices: ExerciceSeance[] = (routine?.exercices ?? []).map((e) => {
-    const avant = derniereFois(seances, e.exerciceId)?.series;
+    const fois = derniereFois(seances, e.exerciceId), avant = fois?.series;
     const base = avant?.length ? avant : e.series;
-    const n = Math.max(e.series.length, avant?.length ?? 0);
+    // Routine modifiée depuis : son nombre de séries compte. Sinon on reprend au moins autant que la dernière fois.
+    const n = (routine?.creee ?? 0) > (fois?.seance.debut ?? 0) ? e.series.length : Math.max(e.series.length, avant?.length ?? 0);
     return {
       exerciceId: e.exerciceId, nom: exercice(e.exerciceId, e.nom).nom,
       series: Array.from({ length: n }, (_, i) => {

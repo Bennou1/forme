@@ -8,7 +8,7 @@ import { BarreHaut, fmt, pct, useDonnees } from '../ui/base';
 
 export const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-// Libellés du site en français, tel qu'il s'affiche sur l'iPhone de Ben (en anglais : « Download wellness data », « Steps », « Download Old Data »)
+// Libellés du site en français, tel qu'il s'affiche sur iPhone (en anglais : « Download wellness data », « Steps », « Download Old Data »)
 const DANS_INTERVALS = 'Dans intervals.icu, onglet Connexions (en bas), cadre Garmin Connect';
 const APRES = 'Synchronise ta montre dans l’appli Garmin Connect, attends quelques minutes, puis reviens ici et touche Actualiser. (Pour les anciens jours : active aussi « Données historiques » chez Garmin, puis touche « Téléch. d’anciennes données » dans intervals.icu.)';
 const GARMIN_CONNECT = 'Sur connect.garmin.com, page « Informations sur le compte », rubrique Intervals.icu : active « Statistiques de santé quotidiennes ».';

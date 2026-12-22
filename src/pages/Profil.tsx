@@ -5,6 +5,8 @@ import { PROFIL_DEFAUT, objectifsCourants } from '../lib/etat';
 import { importerCSVHevy } from '../lib/import';
 import { calculerObjectifs } from '../lib/objectifs';
 import { LienPerso } from '../ui/LienPerso';
+import { partagerForme } from '../lib/partage';
+import { noterSauvegarde } from '../lib/sauvegarde';
 import { lireNombre } from '../lib/nombre';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
@@ -18,6 +20,7 @@ export function Profil() {
   const [p, setP] = useState<TProfil | null>(null);
   const [theme, setTheme] = useState<Theme>(themeChoisi());
   const [msg, setMsg] = useState('');
+  const [partage, setPartage] = useState('');
   useEffect(() => { if (d && !p) setP(d.profil.prenom ? d.profil : { ...PROFIL_DEFAUT, ...d.profil }); }, [d]);
   if (!d || !p) return null;
 
@@ -44,10 +47,18 @@ export function Profil() {
   }
 
   async function exporter() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(await exporterDonnees())], { type: 'application/json' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `forme-sauvegarde-${new Date().toISOString().slice(0, 10)}.json` });
-    a.click();
-    URL.revokeObjectURL(url);
+    const nom = `forme-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`;
+    const f = new File([JSON.stringify(await exporterDonnees())], nom, { type: 'application/json' });
+    // Téléphone : feuille de partage (« Enregistrer dans Fichiers »). Ailleurs : téléchargement.
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); noterSauvegarde(); setMsg('Sauvegarde faite. Garde bien ce fichier.'); return; }
+      catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(f);
+    Object.assign(document.createElement('a'), { href: url, download: nom }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    noterSauvegarde();
+    setMsg('Sauvegarde faite. Garde bien ce fichier.');
   }
 
   async function restaurer(f: File) {
@@ -117,10 +128,17 @@ export function Profil() {
         <div class="muted petit">La photo reste sur cet appareil. Prends l’originale en pleine résolution pour un fond net.</div>
       </section>
 
+      <section class="card col">
+        <h2>Partager Forme</h2>
+        <div class="muted petit">Envoie l’appli à tes proches : chacun a la sienne, vide au départ. Tes données ne partent pas avec le lien.</div>
+        <button class="btn petit" onClick={async () => setPartage(await partagerForme())}>Envoyer le lien</button>
+        {partage && <div class="petit" role="status">{partage}</div>}
+      </section>
+
       <Synchro />
       <ReglagesPhoto />
 
-      <section class="card col">
+      <section class="card col" ref={(x) => { if (x && location.hash.includes('vers=donnees')) { history.replaceState(null, '', '#/profil'); setTimeout(() => x.scrollIntoView({ block: 'center' }), 60); } }}>
         <h2>Données</h2>
         <div class="muted petit">Tout est stocké sur cet appareil, rien n’est envoyé ailleurs, sauf la recherche d’aliments sur Open Food Facts et, quand tu l’utilises, la photo du plat envoyée au service choisi.</div>
         <div class="muted petit">Sources : table Ciqual 2025 (Anses, Licence Ouverte Etalab), Open Food Facts (ODbL), valeurs publiées par les enseignes de restauration rapide.</div>
@@ -133,6 +151,7 @@ export function Profil() {
           <input type="file" accept=".json,application/json" class="sr" onChange={(e) => e.currentTarget.files?.[0] && restaurer(e.currentTarget.files[0])} />
         </label>
         {msg && <div class="petit" role="status">{msg}</div>}
+        {!synchroPossible() && <details><summary class="muted petit" style="cursor:pointer;padding:8px 0">J’ai un lien perso</summary><LienPerso pourSynchro /></details>}
       </section>
     </>
   );
@@ -171,7 +190,7 @@ function ReglagesPhoto() {
   const modelesGemini = modeles.length ? modeles : [r.modeleGemini || MODELE_GEMINI_DEFAUT];
   return (
     <section class="card col">
-      <h2>Estimation photo</h2>
+      <h2>Estimation photo <span class="muted" style="font-weight:400">(facultatif)</span></h2>
       <div class="muted petit">Prends ton assiette en photo : l’IA estime les aliments et les grammes, tu corriges avant d’ajouter.</div>
       <div class="row" style="gap:6px">
         <button class={`chip${!claude ? ' actif' : ''}`} aria-pressed={!claude} onClick={() => { set({ fournisseur: 'gemini' }); setModeles([]); }}>Gemini · gratuit</button>
@@ -236,7 +255,7 @@ function Synchro() {
   const [jeton, setJeton] = useState('');
   const [attente, setAttente] = useState(false);
   useEffect(() => suivreSynchro(setEtat), []);
-  if (!synchroPossible()) return <LienPerso pourSynchro />;
+  if (!synchroPossible()) return null; // synchro : seulement avec un lien perso
   const il = etat.derniere ? Math.round((Date.now() - etat.derniere) / 60000) : null;
   async function lancer(f: () => Promise<void>) { setAttente(true); try { await f(); } finally { setAttente(false); } }
 

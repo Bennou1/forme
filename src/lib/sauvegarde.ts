@@ -31,6 +31,9 @@ export async function exporterDonnees(avecFond = true, avecSecrets = false) {
   };
 }
 
+/** Date de la dernière sauvegarde en fichier : sert au rappel de l'accueil quand il n'y a pas de synchro. */
+export const noterSauvegarde = () => localStorage.setItem('sauvegarde-le', String(Date.now()));
+
 type Horodate = { maj?: number; ajusteLe?: string };
 const plusRecent = (nouveau: unknown, ancien: unknown) => {
   const n = nouveau as Horodate, a = ancien as Horodate;

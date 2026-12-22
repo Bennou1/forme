@@ -110,7 +110,7 @@ export async function ecrireSeances(liste: Seance[]) {
 
 // ---- Routines ----
 export async function toutesRoutines() {
-  return (await db()).getAll('routines');
+  return (await (await db()).getAll('routines')).filter((r) => !r.supprime);
 }
 export async function ecrireRoutine(r: Routine) {
   await (await db()).put('routines', { ...r, maj: Date.now() });

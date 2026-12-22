@@ -146,7 +146,7 @@ export async function prochaineRoutine() {
   const [routines, seances] = await Promise.all([toutesRoutines(), toutesSeances()]);
   if (!routines.length) return null;
   const derniere = (id: string) => seances.find((s) => s.routineId === id)?.debut ?? 0;
-  const actives = routines.filter((r) => Date.now() - derniere(r.id) < 90 * 86400000);
+  const actives = routines.filter((r) => Date.now() - Math.max(derniere(r.id), r.creee ?? 0) < 90 * 86400000);
   const liste = (actives.length ? actives : routines).sort((a, b) => derniere(a.id) - derniere(b.id));
   return { routine: liste[0], derniere: derniere(liste[0].id) };
 }

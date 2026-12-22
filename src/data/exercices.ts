@@ -152,6 +152,79 @@ export const EXERCICES: Exercice[] = [
   E('db-bench', 'Développé couché haltères', ['pecs'], ['triceps', 'epaules'], 'charge', 'Dumbbell_Bench_Press', [
     'Omoplates serrées, haltères au-dessus de la poitrine.',
     'Descends sur les côtés des pecs, coudes à 45°.']),
+  // --- Bases : barre, haltères et poids du corps (programmes prêts à l'emploi)
+  E('squat-barre', 'Squat à la barre', ['quadriceps', 'fessiers'], ['ischios', 'abdos'], 'charge', 'Barbell_Squat', [
+    'Barre sur le haut du dos, pieds largeur d’épaules, ventre gainé.',
+    'Descends hanches en arrière, dos plat, jusqu’aux cuisses parallèles si tu peux.',
+    'Pousse dans tout le pied. Règle les sécurités avant de charger.']),
+  E('couche-barre', 'Développé couché à la barre', ['pecs'], ['triceps', 'epaules'], 'charge', 'Barbell_Bench_Press_-_Medium_Grip', [
+    'Omoplates serrées, pieds à plat, poignets droits.',
+    'Descends la barre au bas des pecs, coudes à 45–60°.',
+    'Demande une parade ou mets les sécurités pour les séries lourdes.']),
+  E('souleve', 'Soulevé de terre', ['ischios', 'fessiers'], ['dorsaux', 'trapezes', 'quadriceps'], 'charge', 'Barbell_Deadlift', [
+    'Barre au-dessus du milieu du pied, dos plat, bras tendus.',
+    'Pousse le sol avec les jambes, garde la barre contre toi.',
+    'Commence léger : le dos ne doit jamais s’arrondir.']),
+  E('hip-thrust', 'Hip thrust à la barre', ['fessiers'], ['ischios'], 'charge', 'Barbell_Hip_Thrust', [
+    'Haut du dos sur le banc, barre sur les hanches avec une protection.',
+    'Monte jusqu’à aligner épaules, hanches et genoux, serre 1 seconde.',
+    'Menton rentré, sans cambrer.']),
+  E('goblet', 'Goblet squat (haltère)', ['quadriceps', 'fessiers'], ['abdos'], 'charge', 'Goblet_Squat', [
+    'Un haltère tenu contre la poitrine, buste droit.',
+    'Descends entre les genoux, talons au sol.',
+    'Parfait pour apprendre le squat.']),
+  E('fentes-halteres', 'Fentes avec haltères', ['quadriceps', 'fessiers'], ['ischios'], 'charge', 'Dumbbell_Lunges', [
+    'Un haltère dans chaque main : note le poids d’un seul.',
+    'Grand pas, genou arrière près du sol, buste droit.',
+    'Compte les répétitions d’une jambe.']),
+  E('leg-curl-assis', 'Leg curl assis', ['ischios'], [], 'charge', 'Seated_Leg_Curl', [
+    'Genou aligné avec l’axe de la machine, cuisses bien bloquées.',
+    'Plie jusqu’en bas, reviens lentement.']),
+  E('incline-halteres', 'Développé incliné haltères', ['pecs'], ['epaules', 'triceps'], 'charge', 'Incline_Dumbbell_Press', [
+    'Banc à 30°. Un haltère par main : note le poids d’un seul.',
+    'Descends sur les côtés du haut des pecs, coudes à 45°.']),
+  E('militaire-halteres', 'Développé épaules haltères', ['epaules'], ['triceps'], 'charge', 'Dumbbell_Shoulder_Press', [
+    'Assis, dos calé. Un haltère par main : note le poids d’un seul.',
+    'Pousse au-dessus de la tête sans cambrer, redescends aux oreilles.']),
+  E('rowing-barre', 'Rowing à la barre', ['dorsaux', 'trapezes'], ['biceps', 'arriere-epaules'], 'charge', 'Bent_Over_Barbell_Row', [
+    'Buste penché à 45°, dos plat, ventre gainé.',
+    'Tire la barre vers le nombril, coudes près du corps.']),
+  E('rowing-un-bras', 'Rowing un bras (haltère)', ['dorsaux'], ['biceps', 'trapezes'], 'charge', 'One-Arm_Dumbbell_Row', [
+    'Une main et un genou sur le banc, dos plat.',
+    'Tire l’haltère vers la hanche. Compte les répétitions d’un bras.']),
+  E('face-pull', 'Face pull (poulie)', ['arriere-epaules'], ['trapezes'], 'charge', 'Face_Pull', [
+    'Corde à hauteur du visage, coudes hauts.',
+    'Tire vers le front en écartant les mains, charge légère.']),
+  E('curl-halteres', 'Curl biceps haltères', ['biceps'], ['avant-bras'], 'charge', 'Dumbbell_Bicep_Curl', [
+    'Un haltère par main : note le poids d’un seul.',
+    'Coudes fixes, monte sans balancer, descends lentement.']),
+  E('curl-barre', 'Curl biceps à la barre', ['biceps'], ['avant-bras'], 'charge', 'Barbell_Curl', [
+    'Coudes le long du corps, buste immobile.',
+    'Monte en serrant, descends en 2 secondes.']),
+  E('squat-pdc', 'Squat au poids du corps', ['quadriceps', 'fessiers'], ['abdos'], 'pdc', 'Bodyweight_Squat', [
+    'Pieds largeur d’épaules, bras devant pour l’équilibre.',
+    'Descends comme pour t’asseoir, talons au sol, genoux dans l’axe des pieds.']),
+  E('fentes-pdc', 'Fentes marchées', ['quadriceps', 'fessiers'], ['ischios'], 'pdc', 'Bodyweight_Walking_Lunge', [
+    'Grand pas, genou arrière près du sol, buste droit.',
+    'Compte les répétitions d’une jambe.']),
+  E('pont-fessier', 'Pont fessier', ['fessiers'], ['ischios'], 'pdc', 'Butt_Lift_Bridge', [
+    'Sur le dos, pieds à plat près des fesses.',
+    'Monte les hanches, serre les fesses 2 secondes, redescends sans toucher.']),
+  E('pompes-inclinees', 'Pompes inclinées', ['pecs'], ['triceps', 'epaules'], 'pdc', 'Incline_Push-Up', [
+    'Mains sur un banc, une table ou un muret : plus c’est haut, plus c’est facile.',
+    'Corps aligné, poitrine vers le support.']),
+  E('dips-banc', 'Dips sur banc', ['triceps'], ['epaules', 'pecs'], 'pdc', 'Bench_Dips', [
+    'Mains sur une chaise stable, fesses près du bord.',
+    'Descends jusqu’à 90° aux coudes, pas plus bas.']),
+  E('superman', 'Superman', ['dorsaux'], ['fessiers'], 'pdc', 'Superman', [
+    'Sur le ventre, décolle bras et jambes en même temps.',
+    'Tiens 2 secondes, regarde le sol.']),
+  E('crunch', 'Crunch', ['abdos'], [], 'pdc', 'Crunches', [
+    'Bas du dos collé au sol, mains sur les tempes.',
+    'Enroule le haut du dos en soufflant, sans tirer sur la nuque.']),
+  E('mountain', 'Mountain climbers', ['abdos', 'cardio'], ['epaules'], 'duree', 'Mountain_Climbers', [
+    'En position de pompe, ramène un genou puis l’autre.',
+    'Bassin bas, rythme régulier.']),
   E('run', 'Course à pied', ['cardio'], [], 'duree', undefined, [
     'Footing : allure où tu peux parler.',
     'Augmente le volume de 10 % par semaine maximum.']),
@@ -188,6 +261,11 @@ const ALIAS: Record<string, string> = {
   spinning: '213AB238', 'leg extension (machine)': '75A4F6C4', 'lying leg curl (machine)': 'B8127AD1',
   'hack squat (machine)': '1E42FD5F', 'leg press (machine)': 'C7973E0E', 'hip adduction (machine)': '8BEBFED6',
   'lat pulldown (cable)': 'lat-pulldown', 'romanian deadlift (barbell)': 'rdl', plank: 'plank', 'hammer curl (dumbbell)': 'hammer',
+  'squat (barbell)': 'squat-barre', 'bench press (barbell)': 'couche-barre', 'deadlift (barbell)': 'souleve', 'hip thrust (barbell)': 'hip-thrust',
+  'goblet squat': 'goblet', 'lunge (dumbbell)': 'fentes-halteres', 'seated leg curl (machine)': 'leg-curl-assis', 'bench press (dumbbell)': 'db-bench',
+  'incline bench press (dumbbell)': 'incline-halteres', 'shoulder press (dumbbell)': 'militaire-halteres', 'bent over row (barbell)': 'rowing-barre',
+  'dumbbell row': 'rowing-un-bras', 'face pull': 'face-pull', 'bicep curl (dumbbell)': 'curl-halteres', 'bicep curl (barbell)': 'curl-barre',
+  'squat (bodyweight)': 'squat-pdc', 'glute bridge': 'pont-fessier', 'bench dip': 'dips-banc', superman: 'superman', crunch: 'crunch',
 };
 export function idDepuisNom(nom: string) {
   const n = nom.trim().toLowerCase();
