@@ -141,12 +141,14 @@ export function calculerObjectifs(p: Profil, poids: number, reposMesure?: number
   };
 }
 
-/** Poids moyen lissé (moyenne mobile exponentielle, comme une « tendance »). */
+/** Poids moyen lissé (moyenne mobile exponentielle, 10 % par jour écoulé : après 3 jours sans pesée, la suivante compte plus). */
 export function tendancePoids(pesees: Pesee[]) {
   const tri = [...pesees].sort((a, b) => a.date.localeCompare(b.date));
-  let t: number | null = null;
+  let t: number | null = null, avant = '';
   return tri.map((p) => {
-    t = t === null ? p.kg : t + 0.1 * (p.kg - t);
+    const ecart = avant ? Math.max(1, Math.round((Date.parse(p.date) - Date.parse(avant)) / 86400000)) : 1;
+    t = t === null ? p.kg : t + (1 - 0.9 ** ecart) * (p.kg - t);
+    avant = p.date;
     return { date: p.date, kg: p.kg, tendance: t };
   });
 }

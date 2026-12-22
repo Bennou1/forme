@@ -7,20 +7,22 @@ import { debrief, decaler, lundi, objectifsCourants, poidsActuel, prochaineRouti
 import { tendancePoids, totaux } from '../lib/objectifs';
 import { REPAS } from '../lib/types';
 import { Icone, JaugeMacro, MACROS, fmt, pct, useDonnees } from '../ui/base';
+import { kmPas, lirePasMontre, pasParDate } from '../lib/pas';
 import { Regularite, lancer } from './Muscu';
+import { heure } from './Pas';
 
 const NOM_COURT: Record<string, string> = { petitdej: 'Petit-déj', dejeuner: 'Déjeuner', gouter: 'Goûter', diner: 'Dîner' };
 
 export function Accueil() {
   const d = useDonnees(async () => {
     const auj = jour();
-    const [entrees, obj, pesees, prochaine, serie, seances, semaine, courses] = await Promise.all([
-      entreesDuJour(auj), objectifsCourants(), toutesPesees(), prochaineRoutine(), serieJours(), toutesSeances(), debrief(lundi(auj)), toutesCourses(),
+    const [entrees, obj, pesees, prochaine, serie, seances, semaine, courses, pas, pasMontre] = await Promise.all([
+      entreesDuJour(auj), objectifsCourants(), toutesPesees(), prochaineRoutine(), serieJours(), toutesSeances(), debrief(lundi(auj)), toutesCourses(), pasParDate(), lirePasMontre(),
     ]);
-    return { entrees, obj, pesees, prochaine, serie, seances, semaine, courses };
+    return { entrees, obj, pesees, prochaine, serie, seances, semaine, courses, pasJour: pas[auj], pasMontre };
   });
   if (!d) return null;
-  const { entrees, obj, pesees, prochaine, serie, seances, semaine, courses } = d;
+  const { entrees, obj, pesees, prochaine, serie, seances, semaine, courses, pasJour, pasMontre } = d;
   const auj = jour();
   const t = totaux(entrees);
   const c = obj.objectifs;
@@ -65,7 +67,7 @@ export function Accueil() {
       <div class="col" style="gap:10px;padding:0 2px">
         <h1 class="titre-statut">{phrase1}<br /><span>{phrase2}</span></h1>
         <div class="muted petit">
-          Protéines {fmt(t.proteines)} / {c.proteines} g · {poids ? `${fmt(poids.tendance, 1)} kg` : 'pas encore de pesée'}{var7 !== null ? ` (${var7 > 0 ? '+' : ''}${fmt(var7, 1)} kg en 7 j)` : ''} · {prochaine ? `${prochaine.routine.titre} à faire` : 'aucune routine'}
+          Protéines {fmt(t.proteines)} / {c.proteines} g · {poids ? `${fmt(poids.kg, 1)} kg` : 'pas encore de pesée'}{var7 !== null ? ` (tendance ${var7 > 0 ? '+' : ''}${fmt(var7, 1)} kg en 7 j)` : ''} · {prochaine ? `${prochaine.routine.titre} à faire` : 'aucune routine'}
         </div>
         <div class="actions-haut">
           <a class="pill blanche" href={`#/ajout?repas=${prochainRepas?.id ?? 'diner'}`}><Icone n="plus" t={16} e={2.2} />{prochainRepas ? `Ajouter au ${prochainRepas.nom.toLowerCase()}` : 'Ajouter un aliment'}</a>
@@ -109,9 +111,17 @@ export function Accueil() {
         {/* Poids */}
         <a class="card" href="#/bilan" style="text-decoration:none">
           <div class="carte-titre">Poids{var7 !== null && <span class={`tag ${var7 <= 0 ? 'ok' : 'warn'}`}>{var7 > 0 ? '+' : ''}{fmt(var7, 2)} kg</span>}</div>
-          <div class="chiffre">{poids ? fmt(poids.tendance, 1) : '–'}<small> kg</small></div>
-          <Sparkline points={tend.filter((p) => p.date >= decaler(auj, -30)).map((p) => p.tendance)} />
+          <div class="chiffre">{poids ? fmt(poids.kg, 1) : '–'}<small> kg</small></div>
+          <Sparkline points={tend.filter((p) => p.date >= decaler(auj, -30)).map((p) => p.kg)} />
           <div class="muted petit">{poids ? `Dernière pesée : ${new Date(`${poids.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : 'Pèse-toi le matin à jeun'}</div>
+        </a>
+
+        {/* Pas */}
+        <a class="card m-large" href="#/pas" style="text-decoration:none">
+          <div class="carte-titre">Pas{pasMontre?.verifieLe ? <span class="tag neutre">vérifié à {heure(pasMontre.verifieLe)}</span> : null}</div>
+          <div class="chiffre">{pasJour !== undefined ? fmt(pasJour) : '–'}<small> pas</small></div>
+          <div class="jauge kcal"><div style={{ width: pct(pasJour ?? 0, obj.profil.pasParJour) }} /></div>
+          <div class="muted petit">{pasJour !== undefined ? `≈ ${fmt(kmPas(pasJour), 1)} km · d’habitude ${fmt(obj.profil.pasParJour)} par jour` : 'Connecte ta montre ou saisis tes pas'}</div>
         </a>
 
         {/* Prochaine séance */}

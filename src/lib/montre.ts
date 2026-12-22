@@ -2,6 +2,7 @@
 // Une seule clé API, copiée par Ben depuis intervals.icu › Settings › Developer Settings.
 // Elle voyage chiffrée par la synchro (une connexion suffit pour l'iPhone et le Mac), jamais dans un fichier de sauvegarde.
 import { db, ecrire, lire, signaler } from './db';
+import { ecrirePasMontre, lirePasMontre } from './pas';
 import type { Course, TypeCourse } from './types';
 
 export interface ReglagesMontre {
@@ -34,6 +35,7 @@ export async function connecterMontre(cle: string, athlete: string) {
   if (!rep.ok) throw new Error(erreurHttp(rep.status));
   const a = await rep.json();
   await enregistrer({ ...r, nom: a.name || [a.firstname, a.lastname].filter(Boolean).join(' ') || undefined });
+  importerPas();
   return importerMontre(true);
 }
 
@@ -91,11 +93,41 @@ export async function importerMontre(premiereFois = false) {
   }
 }
 
-/** Vérifie à l'ouverture, au retour dans l'appli et toutes les 3 minutes quand elle est affichée. */
+let pasEnCours = false;
+
+/** Relit les pas (3 mois la première fois, puis 7 jours). On ne demande que ce champ, pas les autres données de santé. */
+export async function importerPas() {
+  if (pasEnCours || !navigator.onLine) return;
+  const r = await lireMontre();
+  if (!r?.cle) return;
+  pasEnCours = true;
+  const avant = await lirePasMontre();
+  try {
+    const auj = jourLocal(new Date());
+    const depuis = jourLocal(new Date(Date.now() - (avant?.verifieLe ? 7 : 90) * 86400000));
+    const rep = await fetch(`${API}/athlete/${encodeURIComponent(r.athlete)}/wellness?oldest=${depuis}&newest=${auj}&fields=id,steps,updated`, { headers: entetes(r), cache: 'no-store' });
+    if (!rep.ok) throw new Error(erreurHttp(rep.status));
+    const jours = { ...avant?.jours };
+    let envoyeLe: number | undefined;
+    for (const x of (await rep.json()) as { id: string; steps?: number | null; updated?: string }[]) {
+      if (typeof x.steps !== 'number') continue;
+      jours[x.id] = x.steps;
+      if (x.id === auj) envoyeLe = Date.parse(x.updated ?? '') || undefined;
+    }
+    await ecrirePasMontre({ jours, envoyeLe, verifieLe: Date.now() });
+  } catch (e) {
+    const erreur = e instanceof TypeError ? 'Pas de connexion à intervals.icu pour l’instant.' : (e as Error).message;
+    if (avant?.erreur !== erreur) await ecrirePasMontre({ jours: {}, verifieLe: 0, ...avant, erreur });
+  } finally {
+    pasEnCours = false;
+  }
+}
+
+/** Vérifie courses et pas à l'ouverture, au retour dans l'appli et toutes les 5 minutes quand elle est affichée. */
 export function demarrerMontre() {
-  const essayer = () => { if (document.visibilityState === 'visible' && Date.now() - dernierEssai > 45000) importerMontre(); };
+  const essayer = () => { if (document.visibilityState === 'visible' && Date.now() - dernierEssai > 45000) { importerMontre(); importerPas(); } };
   essayer();
   document.addEventListener('visibilitychange', essayer);
   addEventListener('online', essayer);
-  setInterval(essayer, 180000);
+  setInterval(essayer, 300000);
 }

@@ -19,6 +19,7 @@ import { EditeurRecette, RecetteIntegree, RecettePersoPage, Recettes } from './p
 import { Bilan } from './pages/Bilan';
 import { Profil } from './pages/Profil';
 import { PhotoPlat } from './pages/PhotoPlat';
+import { Pas } from './pages/Pas';
 
 export function App() {
   const { morceaux, params } = useRoute();
@@ -48,6 +49,7 @@ export function App() {
       else page = <RecetteIntegree id={b} />;
       break;
     case 'bilan': page = <Bilan />; onglet = 'bilan'; break;
+    case 'pas': page = <Pas />; break;
     case 'profil': page = <Profil />; break;
     default: page = <Accueil />; onglet = 'accueil';
   }

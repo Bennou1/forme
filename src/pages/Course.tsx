@@ -119,7 +119,7 @@ function CarteGarmin({ montre }: { montre: ReglagesMontre | null }) {
     return (
       <section class="card col" style="gap:8px">
         <div class="between">
-          <div class="carte-titre" style="margin:0">Montre Garmin<span class={`tag${montre.erreur ? ' neutre' : ''}`}>{montre.erreur ? 'Souci' : 'Connectée'}</span></div>
+          <div class="carte-titre" style="margin:0;gap:8px">Montre Garmin<span class={`tag${montre.erreur ? ' neutre' : ''}`}>{montre.erreur ? 'Souci' : 'Connectée'}</span></div>
           <button class="lien petit" onClick={async () => { setEtat('Recherche…'); const n = await importerMontre(); setEtat(n ? `${n} course${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}` : 'Rien de nouveau'); }}>Actualiser</button>
         </div>
         <div class="muted petit">Lance une course sur ta montre : dès qu’elle est synchronisée avec Garmin Connect, elle arrive ici toute seule, avec la FC et les calories{montre.nom ? ` (compte ${montre.nom})` : ''}.</div>

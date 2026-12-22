@@ -96,16 +96,23 @@ function CourbePoids({ pesees }: { pesees: { date: string; kg: number; maj: numb
   const px = (d: string) => 10 + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (W - 20);
   const py = (v: number) => 8 + (1 - (v - min) / (max - min)) * (H - 24);
   const der = t[t.length - 1];
+  const dateC = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+  const reel = t.map((p) => p.kg);
   return (
     <section class="card col">
       <div class="between"><h2>Poids</h2><span class="muted petit">90 derniers jours</span></div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Courbe de poids, tendance actuelle ${fmt(der.tendance, 1)} kg`}>
-        {t.map((p) => <circle key={p.date} cx={px(p.date)} cy={py(p.kg)} r="2.4" fill="var(--muted)" opacity=".55" />)}
-        <polyline fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points={t.map((p) => `${px(p.date)},${py(p.tendance)}`).join(' ')} />
-        <text x={W - 10} y={py(der.tendance) - 8} text-anchor="end" font-size="11" font-weight="700" fill="var(--fg)">{fmt(der.tendance, 1)} kg</text>
-        <text x="10" y={H - 2} font-size="10" fill="var(--muted)">{fmt(Math.max(...vals) - 0.3, 1)}–{fmt(Math.min(...vals) + 0.3, 1)} kg</text>
+      <div class="between" style="align-items:flex-end">
+        <div class="chiffre">{fmt(der.kg, 1)}<small> kg</small></div>
+        <div class="muted petit" style="text-align:right">{der.date === jour() ? 'pesée de ce matin' : `pesée du ${dateC(der.date)}`}<br />tendance {fmt(der.tendance, 1)} kg</div>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Courbe de poids, dernière pesée ${fmt(der.kg, 1)} kg, tendance ${fmt(der.tendance, 1)} kg`}>
+        <polyline fill="none" stroke="var(--muted)" stroke-width="1.6" stroke-dasharray="4 4" stroke-linejoin="round" stroke-linecap="round" points={t.map((p) => `${px(p.date)},${py(p.tendance)}`).join(' ')} />
+        <polyline fill="none" stroke="var(--ink)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" points={t.map((p) => `${px(p.date)},${py(p.kg)}`).join(' ')} />
+        {t.map((p) => <circle key={p.date} cx={px(p.date)} cy={py(p.kg)} r={p === der ? 4 : 2.6} fill="var(--ink)" />)}
+        <text x="10" y={H - 2} font-size="10" fill="var(--muted)">{dateC(t[0].date)}</text>
+        <text x={W - 10} y={H - 2} text-anchor="end" font-size="10" fill="var(--muted)">{dateC(der.date)}</text>
       </svg>
-      <div class="muted petit">Points : pesées du jour. Trait : tendance lissée, celle qui compte (l’eau fait varier le poids de ±1 kg d’un jour à l’autre).</div>
+      <div class="muted petit">Trait plein : tes pesées ({fmt(Math.min(...reel), 1)} à {fmt(Math.max(...reel), 1)} kg). Pointillés : la tendance lissée, qui gomme les variations d’eau d’un jour à l’autre.</div>
     </section>
   );
 }

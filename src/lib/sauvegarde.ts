@@ -6,7 +6,7 @@ import { appliquerFond } from './fond';
 const CLE_REGLAGES = 'ia'; // réglages photo (clé API) : jamais exportés ni écrasés
 export const CLE_LOCALE = 'forme-cle';
 /** Réglages propres à chaque appareil : jamais exportés ni synchronisés. */
-const LOCAL_SEULEMENT = new Set([CLE_REGLAGES, 'fond', 'paquet', 'seed-charge', 'synchro']);
+const LOCAL_SEULEMENT = new Set([CLE_REGLAGES, 'fond', 'paquet', 'seed-charge', 'synchro', 'pas']);
 /** Connexion à la montre (clé intervals.icu) : voyage chiffrée par la synchro, jamais dans un fichier de sauvegarde. */
 const SECRETS = new Set(['montre', 'strava']);
 const STORES = ['aliments', 'entrees', 'seances', 'routines', 'pesees', 'courses'] as const;
