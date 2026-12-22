@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { ecrirePesee, jour, lire, toutesPesees } from '../lib/db';
 import { debrief, decaler, lundi, objectifsCourants } from '../lib/etat';
+import { photosPhysique } from '../lib/physique';
 import { tendancePoids } from '../lib/objectifs';
 import { Icone, fmt, useDonnees } from '../ui/base';
 
@@ -9,11 +10,12 @@ export function Bilan() {
   const [semaine, setSemaine] = useState(decaler(lundi(auj), -7));
   const d = useDonnees(async () => ({
     pesees: await toutesPesees(), obj: await objectifsCourants(), deb: await debrief(semaine),
+    photos: await photosPhysique(),
     ajust: await lire<{ depense: number; ajusteLe: string; ancienne?: number }>('ajustement'),
   }), [semaine]);
   const [kg, setKg] = useState('');
   if (!d) return null;
-  const { pesees, obj, deb, ajust } = d;
+  const { pesees, obj, deb, ajust, photos } = d;
   const pdj = pesees.find((p) => p.date === auj);
   const enCours = semaine >= lundi(auj);
   const fmtJ = (s: string) => new Date(`${s}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
@@ -49,6 +51,14 @@ export function Bilan() {
       </section>
 
       <CourbePoids pesees={pesees} />
+
+      <a class="card between" href="#/physique" style="text-decoration:none">
+        <span class="row">
+          <span class="rond clair"><Icone n="photo" t={20} /></span>
+          <span><b style="display:block">Photos du physique</b><span class="muted petit">{photos.length ? `${photos.length} photo${photos.length > 1 ? 's' : ''} · dernière le ${fmtJ(photos[photos.length - 1].date)}` : 'Compare ton évolution toutes les 2 semaines'}</span></span>
+        </span>
+        <Icone n="fleche" t={18} />
+      </a>
 
       <section class="card col">
         <div class="between">

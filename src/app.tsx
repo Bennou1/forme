@@ -22,6 +22,7 @@ import { Bilan } from './pages/Bilan';
 import { Profil } from './pages/Profil';
 import { PhotoPlat } from './pages/PhotoPlat';
 import { Pas } from './pages/Pas';
+import { Physique } from './pages/Physique';
 import { LienPerso } from './ui/LienPerso';
 
 export function App() {
@@ -53,6 +54,7 @@ export function App() {
       break;
     case 'bilan': page = <Bilan />; onglet = 'bilan'; break;
     case 'pas': page = <Pas />; break;
+    case 'physique': page = <Physique />; break;
     case 'profil': page = <Profil />; break;
     default: page = <Accueil />; onglet = 'accueil';
   }

@@ -1,7 +1,9 @@
 // Synchro iPhone ↔ Mac : un seul fichier chiffré (AES-GCM 256, clé du lien perso) dans le dépôt GitHub privé
 // Bennou1/forme-donnees. GitHub ne voit que des octets illisibles. À chaque synchro : on récupère la copie en ligne,
 // on fusionne (la version la plus récente de chaque élément gagne), puis on renvoie si quelque chose a changé.
-import { db, surChangement } from './db';
+import { db, signaler, surChangement } from './db';
+import { FICHE, IMAGE, fichesPhysique } from './physique';
+import { resumeWidget, widgetActif } from './widget';
 import { CLE_LOCALE, depuisB64u, exporterDonnees, restaurerDonnees } from './sauvegarde';
 
 export const DEPOT = 'Bennou1/forme-donnees';
@@ -23,6 +25,15 @@ export const synchroPossible = () => !!lienPerso();
 async function cleAES() {
   return crypto.subtle.importKey('raw', depuisB64u(lienPerso()!), 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
+/** Format de tous les fichiers en ligne : 12 octets d'IV, puis le contenu chiffré (AES-GCM). */
+async function chiffrer(clair: Uint8Array<ArrayBuffer>) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const chiffre = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cleAES(), clair));
+  const octets = new Uint8Array(12 + chiffre.length); octets.set(iv); octets.set(chiffre, 12);
+  return octets;
+}
+const dechiffrer = async (octets: Uint8Array<ArrayBuffer>) => crypto.subtle.decrypt({ name: 'AES-GCM', iv: octets.slice(0, 12) }, await cleAES(), octets.slice(12));
+
 const versB64 = (o: Uint8Array) => { let s = ''; for (let i = 0; i < o.length; i += 0x8000) s += String.fromCharCode(...o.subarray(i, i + 0x8000)); return btoa(s); };
 const depuisB64 = (s: string) => Uint8Array.from(atob(s.replace(/\s/g, '')), (c) => c.charCodeAt(0));
 
@@ -50,24 +61,66 @@ async function lireEnLigne(jeton: string): Promise<{ sha?: string; data?: Record
     const blob = await api(jeton, `/git/blobs/${meta.sha}`);
     b64 = ((await blob.json()) as { content: string }).content;
   }
-  const octets = depuisB64(b64);
-  const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: octets.slice(0, 12) }, await cleAES(), octets.slice(12));
-  return { sha: meta.sha, data: JSON.parse(new TextDecoder().decode(clair)) };
+  return { sha: meta.sha, data: JSON.parse(new TextDecoder().decode(await dechiffrer(depuisB64(b64)))) };
 }
 
-async function envoyer(jeton: string, data: Record<string, unknown>, sha?: string) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const chiffre = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cleAES(), new TextEncoder().encode(JSON.stringify(data))));
-  const octets = new Uint8Array(12 + chiffre.length); octets.set(iv); octets.set(chiffre, 12);
-  const r = await api(jeton, `/contents/${FICHIER}`, {
+async function envoyer(jeton: string, clair: Uint8Array<ArrayBuffer>, sha?: string, fichier = FICHIER) {
+  const r = await api(jeton, `/contents/${fichier}`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: 'synchro', content: versB64(octets), ...(sha ? { sha } : {}) }),
+    body: JSON.stringify({ message: 'synchro', content: versB64(await chiffrer(clair)), ...(sha ? { sha } : {}) }),
   });
   if (r.status === 409 || r.status === 422) return false; // l'autre appareil a écrit entre-temps : on recommence
   if (r.status === 401) throw new ErreurSynchro('Clé GitHub refusée : expirée ou mal copiée.');
   if (r.status === 403 || r.status === 404) throw new ErreurSynchro('La clé doit avoir « Contents : Read and write » sur forme-donnees.');
   if (!r.ok) throw new ErreurSynchro(`GitHub indisponible (${r.status}), nouvel essai bientôt.`);
   return true;
+}
+
+/**
+ * Photos du physique : un fichier chiffré par photo, envoyé ou reçu une seule fois.
+ * GitHub n'est interrogé que s'il manque une image ici ou en ligne.
+ */
+async function synchroniserPhotos(jeton: string) {
+  const base = await db();
+  const fiches = await fichesPhysique();
+  const ici = new Set((await base.getAllKeys('kv', IDBKeyRange.bound(IMAGE, `${IMAGE}\uffff`))).map((k) => k.slice(IMAGE.length)));
+  const connues = new Set(((await base.get('kv', 'photos-en-ligne')) ?? []) as string[]);
+  if (!fiches.some((p) => (p.supprime ? ici.has(p.id) || connues.has(p.id) : !ici.has(p.id) || !connues.has(p.id)))) return;
+  const r = await api(jeton, '/contents/photos');
+  if (!r.ok && r.status !== 404) return;
+  const enLigne = new Map(r.ok ? ((await r.json()) as { name: string; sha: string }[]).map((f) => [f.name.replace(/\.bin$/, ''), f.sha]) : []);
+  let recues = 0;
+  for (const p of fiches) {
+    const chemin = `photos/${p.id}.bin`, sha = enLigne.get(p.id);
+    if (p.supprime) {
+      if (ici.has(p.id)) await base.delete('kv', IMAGE + p.id);
+      if (sha && (await api(jeton, `/contents/${chemin}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'synchro', sha }) })).ok) enLigne.delete(p.id);
+    } else if (!ici.has(p.id) && sha) {
+      const f = await api(jeton, `/contents/${chemin}`, { headers: { Accept: 'application/vnd.github.raw+json' } });
+      if (!f.ok) continue;
+      const image = new Blob([await dechiffrer(new Uint8Array(await f.arrayBuffer()))], { type: 'image/jpeg' });
+      const fiche = (await base.get('kv', FICHE + p.id)) as { supprime?: boolean } | undefined;
+      if (!fiche?.supprime) { await base.put('kv', image, IMAGE + p.id); recues++; }
+    } else if (ici.has(p.id) && !sha) {
+      const image = (await base.get('kv', IMAGE + p.id)) as Blob | undefined;
+      if (image && await envoyer(jeton, new Uint8Array(await image.arrayBuffer()), undefined, chemin)) enLigne.set(p.id, '');
+    }
+  }
+  await base.put('kv', [...enLigne.keys()], 'photos-en-ligne');
+  if (recues) signaler();
+}
+
+/** Résumé du jour pour le widget : renvoyé seulement quand il a changé (les pas, le widget les relit lui-même). */
+async function publierWidget(jeton: string) {
+  if (!(await widgetActif())) return;
+  const base = await db();
+  const resume = await resumeWidget();
+  const empreinte = JSON.stringify({ ...resume, pas: null });
+  if ((await base.get('kv', 'widget-envoye')) === empreinte) return;
+  const r = await api(jeton, '/contents/widget.bin');
+  if (!r.ok && r.status !== 404) return;
+  const sha = r.ok ? ((await r.json()) as { sha: string }).sha : undefined;
+  if (await envoyer(jeton, new TextEncoder().encode(JSON.stringify({ ...resume, maj: Date.now() })), sha, 'widget.bin')) await base.put('kv', empreinte, 'widget-envoye');
 }
 
 const signature = (d: Record<string, unknown>) => { const { exporteLe: _e, ...reste } = d; return JSON.stringify(reste); };
@@ -87,8 +140,10 @@ export function synchroniser(): Promise<void> {
         if (enLigne.data) await restaurerDonnees(enLigne.data);
         const local = await exporterDonnees(false, true);
         if (enLigne.data && signature(local) === signature(enLigne.data)) break;
-        if (await envoyer(etat.jeton, local, enLigne.sha)) break;
+        if (await envoyer(etat.jeton, new TextEncoder().encode(JSON.stringify(local)), enLigne.sha)) break;
       }
+      await synchroniserPhotos(etat.jeton);
+      await publierWidget(etat.jeton);
       await ecrireEtat({ ...(await lireEtat()), derniere: Date.now(), erreur: undefined });
     } catch (e) {
       const message = e instanceof ErreurSynchro ? e.message : 'Pas de réseau : la synchro reprendra toute seule.';
@@ -106,12 +161,18 @@ export async function enregistrerJeton(jeton: string | undefined) {
   if (jeton) await synchroniser();
 }
 
+/** Ce que le widget iPhone doit connaître pour lire son résumé (copié à la demande, jamais envoyé). */
+export const reglageWidget = (jeton: string) => `FORME1:${btoa(JSON.stringify({ jeton, cle: lienPerso() }))}`;
+
 /** Synchro automatique : au lancement, au retour dans l'appli, 2 s après chaque modification, et chaque minute. */
 export function demarrerSynchro() {
   if (!synchroPossible()) return;
   let minuteur: ReturnType<typeof setTimeout> | undefined;
-  surChangement(() => { clearTimeout(minuteur); minuteur = setTimeout(synchroniser, 2000); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') synchroniser(); });
+  surChangement(() => { clearTimeout(minuteur); minuteur = setTimeout(() => { minuteur = undefined; synchroniser(); }, 2000); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') synchroniser();
+    else if (minuteur) { clearTimeout(minuteur); minuteur = undefined; synchroniser(); } // appli quittée juste après une saisie : on envoie tout de suite
+  });
   addEventListener('online', () => synchroniser());
   setInterval(() => { if (document.visibilityState === 'visible') synchroniser(); }, 60000);
   synchroniser();

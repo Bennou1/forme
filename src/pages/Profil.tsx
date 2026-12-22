@@ -5,11 +5,12 @@ import { PROFIL_DEFAUT, objectifsCourants } from '../lib/etat';
 import { importerCSVHevy } from '../lib/import';
 import { calculerObjectifs } from '../lib/objectifs';
 import { LienPerso } from '../ui/LienPerso';
+import { activerWidget } from '../lib/widget';
 import { lireNombre } from '../lib/nombre';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
 import { changerFond } from '../lib/fond';
-import { LIEN_CREER_CLE, enregistrerJeton, suivreSynchro, synchroPossible, synchroniser, type EtatSynchro } from '../lib/synchro';
+import { LIEN_CREER_CLE, enregistrerJeton, reglageWidget, suivreSynchro, synchroPossible, synchroniser, type EtatSynchro } from '../lib/synchro';
 import { MODELES_CLAUDE, MODELE_GEMINI_DEFAUT, ecrireReglagesIA, lireReglagesIA, verifierCle, type ReglagesIA } from '../lib/photoIA';
 
 
@@ -209,6 +210,35 @@ function ReglagesPhoto() {
   );
 }
 
+const OUVRIR_SCRIPT = 'scriptable:///run/Forme';
+
+/** Widget iPhone : passe par l'appli gratuite Scriptable (une appli web ne peut pas créer de widget elle-même). */
+function WidgetIphone({ jeton }: { jeton: string }) {
+  const [fait, setFait] = useState(false);
+  const [erreur, setErreur] = useState('');
+  async function activer() {
+    try { await navigator.clipboard.writeText(reglageWidget(jeton)); } catch { setErreur('Copie refusée par l’iPhone : réessaie.'); return; }
+    setErreur(''); setFait(true);
+    await activerWidget();
+    synchroniser();
+    location.href = OUVRIR_SCRIPT;
+  }
+  return (
+    <section class="card col">
+      <h2>Widget iPhone</h2>
+      <div class="muted petit">Tes calories, tes protéines et tes pas sur l’écran d’accueil. Il faut l’appli gratuite Scriptable, celle de ton widget budget.</div>
+      <button class="btn petit" onClick={activer}>Activer le widget</button>
+      <div class="muted petit">
+        1. Touche le bouton depuis ton iPhone : Scriptable s’ouvre, accepte le collage.<br />
+        2. Écran d’accueil : appuie longtemps › Modifier › Ajouter un widget › Scriptable.<br />
+        3. Appuie longtemps sur ce widget › Modifier le widget › Script : <b>Forme</b>.
+      </div>
+      {fait && <a class="lien petit" href={OUVRIR_SCRIPT}>Scriptable ne s’est pas ouvert ? Touche ici</a>}
+      {erreur && <div class="petit" role="alert">{erreur}</div>}
+    </section>
+  );
+}
+
 function Synchro() {
   const [etat, setEtat] = useState<EtatSynchro>({});
   const [jeton, setJeton] = useState('');
@@ -219,6 +249,7 @@ function Synchro() {
   async function lancer(f: () => Promise<void>) { setAttente(true); try { await f(); } finally { setAttente(false); } }
 
   return (
+    <>
     <section class="card col">
       <div class="between"><h2>Synchronisation</h2>{etat.jeton && <span class={`tag ${etat.erreur ? 'warn' : 'ok'}`}>{etat.erreur ? 'En pause' : 'Active'}</span>}</div>
       {etat.jeton ? (
@@ -251,5 +282,7 @@ function Synchro() {
         </>
       )}
     </section>
+    {etat.jeton && <WidgetIphone jeton={etat.jeton} />}
+    </>
   );
 }

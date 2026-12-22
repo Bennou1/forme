@@ -8,16 +8,17 @@ import { BarreHaut, fmt, pct, useDonnees } from '../ui/base';
 
 export const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-const DANS_INTERVALS = 'Dans intervals.icu › Settings, cadre Garmin';
-const APRES = 'Touche « Download old data » dans ce même cadre, attends quelques minutes, puis reviens ici et touche Actualiser.';
-const GARMIN_CONNECT = 'Dans ton compte Garmin Connect, rubrique des applis connectées : ouvre intervals.icu et active les statistiques de santé quotidiennes (« Daily Health Statistics »).';
+// Libellés du site en français, tel qu'il s'affiche sur l'iPhone de Ben (en anglais : « Download wellness data », « Steps », « Download Old Data »)
+const DANS_INTERVALS = 'Dans intervals.icu › Paramètres, cadre Garmin Connect';
+const APRES = 'Juste en dessous, touche « Téléch. d’anciennes données », attends quelques minutes, puis reviens ici et touche Actualiser.';
+const GARMIN_CONNECT = 'Dans ton compte Garmin Connect, rubrique des applis connectées : ouvre intervals.icu et active toutes les autorisations, surtout celles de santé.';
 
 /** Ce qui bloque, et quoi toucher, dans l'ordre. */
 const AIDE: Partial<Record<CausePas, { titre: string; etapes: string[] }>> = {
-  'garmin-non-relie': { titre: 'intervals.icu n’a pas accès aux données de santé de ta Garmin.', etapes: [`${DANS_INTERVALS} : reconnecte Garmin et accepte toutes les autorisations.`, `${DANS_INTERVALS} : coche « Download wellness data » et « Steps ».`, APRES] },
-  'bien-etre-coupe': { titre: 'La case qui laisse passer les pas est décochée dans intervals.icu.', etapes: [`${DANS_INTERVALS} : coche « Download wellness data », puis « Steps » dans la liste.`, GARMIN_CONNECT, APRES] },
-  'pas-decoches': { titre: 'intervals.icu reçoit tes données de santé, mais les pas ne sont pas cochés.', etapes: [`${DANS_INTERVALS} : ajoute « Steps » à la liste des données de bien-être (« wellness »).`, APRES] },
-  'sans-pas': { titre: 'intervals.icu répond, mais n’a aucun pas pour toi.', etapes: [GARMIN_CONNECT, `${DANS_INTERVALS} : vérifie que « Download wellness data » et « Steps » sont cochés.`, APRES, 'Toujours rien demain ? Déconnecte puis reconnecte Garmin dans intervals.icu.'] },
+  'garmin-non-relie': { titre: 'intervals.icu n’a pas accès aux données de santé de ta Garmin.', etapes: [`${DANS_INTERVALS} : reconnecte Garmin et accepte toutes les autorisations.`, `${DANS_INTERVALS} : coche « Télécharger les données de santé », puis « Pas ».`, APRES] },
+  'bien-etre-coupe': { titre: 'La case qui laisse passer les pas est décochée dans intervals.icu.', etapes: [`${DANS_INTERVALS} : coche « Télécharger les données de santé ». Dans la liste en dessous, vérifie que « Pas » est choisi.`, APRES, `Toujours rien ? ${GARMIN_CONNECT}`] },
+  'pas-decoches': { titre: 'intervals.icu reçoit tes données de santé, mais les pas ne sont pas cochés.', etapes: [`${DANS_INTERVALS} : ajoute « Pas » à la liste sous « Télécharger les données de santé ».`, APRES] },
+  'sans-pas': { titre: 'intervals.icu répond, mais n’a aucun pas pour toi.', etapes: [GARMIN_CONNECT, `${DANS_INTERVALS} : vérifie que « Télécharger les données de santé » est coché, avec « Pas » dans la liste.`, APRES, 'Toujours rien demain ? Déconnecte puis reconnecte Garmin dans intervals.icu.'] },
 };
 const jourLong = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
