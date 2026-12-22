@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
-import { EXERCICES, NOM_MUSCLE, exercice, imagesExercice, type Exercice } from '../data/exercices';
+import { EXERCICES, NOM_MUSCLE, exercice, vignette, type Exercice } from '../data/exercices';
 import { ecrireSeance, lireSeance, toutesSeances } from '../lib/db';
 import { derniereFois, duree, supprimerSeance } from '../lib/muscu';
+import { lireNombre } from '../lib/nombre';
 import type { ExerciceSeance, Seance, Serie } from '../lib/types';
-import { BarreHaut, Icone, aller, fmt } from '../ui/base';
+import { exercicesPerso } from '../lib/exercicesPerso';
+import { BarreHaut, Icone, aller, fmt, useDonnees } from '../ui/base';
+import { EditeurExercice } from '../ui/EditeurExercice';
 
 export function useSeance(id: string | undefined) {
   const [s, setS] = useState<Seance | null | undefined>();
@@ -18,7 +21,7 @@ export function useSeance(id: string | undefined) {
 }
 
 export const resumeSeries = (series: Serie[]) =>
-  series.map((y) => (y.duree && !y.reps ? `${Math.round(y.duree / 60)} min` : `${y.kg ? `${fmt(y.kg, 1)}` : 'PDC'}×${y.reps ?? '–'}`)).join(' · ');
+  series.map((y) => (y.duree && !y.reps ? `${Math.round(y.duree / 60)} min` : `${y.kg ? `${fmt(y.kg, 1)}` : 'PDC'}×${y.reps || '–'}`)).join(' · ');
 
 export function SeanceEnCours({ id }: { id: string }) {
   const { s, toutes, maj } = useSeance(id);
@@ -89,7 +92,7 @@ export function SeanceEnCours({ id }: { id: string }) {
 
 function CarteExercice({ e, seanceId, precedent, onChange }: { e: ExerciceSeance; seanceId: string; precedent?: Serie[]; onChange: (e: ExerciceSeance | null) => void }) {
   const x = exercice(e.exerciceId, e.nom);
-  const img = imagesExercice(x)[1];
+  const img = vignette(x);
   return (
     <section class="card col" style="gap:12px">
       <div class="between">
@@ -110,7 +113,8 @@ function CarteExercice({ e, seanceId, precedent, onChange }: { e: ExerciceSeance
 
 export function EditeurSeries({ e, type, precedent, onChange }: { e: ExerciceSeance; type: Exercice['type']; precedent?: Serie[]; onChange: (e: ExerciceSeance) => void }) {
   const majSerie = (i: number, p: Partial<Serie>) => onChange({ ...e, series: e.series.map((y, k) => (k === i ? { ...y, ...p } : y)) });
-  const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+  /** Enregistre la valeur lue et réécrit le champ avec elle (une faute de frappe est corrigée sous les yeux). */
+  const num = (c: HTMLInputElement) => { const n = lireNombre(c.value); c.value = n === null ? '' : String(n); return n; };
   const duree = type === 'duree';
   return (
     <div class="col" style="gap:8px">
@@ -125,14 +129,14 @@ export function EditeurSeries({ e, type, precedent, onChange }: { e: ExerciceSea
             <span class="muted petit" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{p ? resumeSeries([p]) : '–'}</span>
             {duree ? <span /> : (
               <input class="champ" inputMode="decimal" aria-label={`Charge série ${i + 1}`} placeholder={type === 'pdc' ? 'PDC' : '0'}
-                value={y.kg ?? ''} onChange={(ev) => majSerie(i, { kg: num(ev.currentTarget.value) })} onFocus={(ev) => ev.currentTarget.select()} />
+                value={y.kg || y.kg === 0 ? y.kg : ''} onChange={(ev) => majSerie(i, { kg: num(ev.currentTarget) })} onFocus={(ev) => ev.currentTarget.select()} />
             )}
             {duree ? (
               <input class="champ" inputMode="decimal" aria-label={`Minutes série ${i + 1}`} value={y.duree ? Math.round(y.duree / 60) : ''}
-                onChange={(ev) => majSerie(i, { duree: (num(ev.currentTarget.value) ?? 0) * 60 })} onFocus={(ev) => ev.currentTarget.select()} />
+                onChange={(ev) => majSerie(i, { duree: (num(ev.currentTarget) ?? 0) * 60 })} onFocus={(ev) => ev.currentTarget.select()} />
             ) : (
-              <input class="champ" inputMode="numeric" aria-label={`Répétitions série ${i + 1}`} value={y.reps ?? ''}
-                onChange={(ev) => majSerie(i, { reps: num(ev.currentTarget.value) })} onFocus={(ev) => ev.currentTarget.select()} />
+              <input class="champ" inputMode="numeric" aria-label={`Répétitions série ${i + 1}`} value={y.reps || y.reps === 0 ? y.reps : ''}
+                onChange={(ev) => majSerie(i, { reps: num(ev.currentTarget) })} onFocus={(ev) => ev.currentTarget.select()} />
             )}
             <button class={`coche${y.faite ? ' faite' : ''}`} aria-label={`Série ${i + 1} ${y.faite ? 'faite' : 'à faire'}`} aria-pressed={y.faite}
               onClick={() => { navigator.vibrate?.(15); majSerie(i, { faite: !y.faite }); }}><Icone n="coche" t={18} e={2.6} /></button>
@@ -149,27 +153,38 @@ export function EditeurSeries({ e, type, precedent, onChange }: { e: ExerciceSea
   );
 }
 
+const simplifier = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
 function ChoixExercice({ fermer, choisir }: { fermer: () => void; choisir: (x: Exercice) => void }) {
   const [q, setQ] = useState('');
-  const n = q.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-  const liste = EXERCICES.filter((x) => `${x.nom} ${x.principaux.map((m) => NOM_MUSCLE[m]).join(' ')}`.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().includes(n));
+  const [creation, setCreation] = useState(false);
+  const perso = useDonnees(exercicesPerso) ?? [];
+  const mots = simplifier(q).split(/\s+/).filter(Boolean);
+  const liste = [...perso, ...EXERCICES].filter((x) => { const t = simplifier(`${x.nom} ${x.principaux.map((m) => NOM_MUSCLE[m]).join(' ')}`); return mots.every((m) => t.includes(m)); });
   return (
-    <div class="feuille" onClick={(ev) => ev.target === ev.currentTarget && fermer()}>
-      <div role="dialog" aria-label="Ajouter un exercice">
-        <div class="between"><h2 style="font-size:18px">Ajouter un exercice</h2><button class="lien" onClick={fermer}>Fermer</button></div>
-        <label class="recherche"><Icone n="loupe" t={18} /><span class="sr">Chercher</span>
-          <input type="search" placeholder="Nom ou muscle" value={q} onInput={(ev) => setQ(ev.currentTarget.value)} /></label>
-        <div class="inner" style="background:transparent;box-shadow:none;padding:0">
-          {liste.map((x) => (
-            <button key={x.id} class="ligne" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" onClick={() => choisir(x)}>
-              <span class="row" style="min-width:0">
-                {imagesExercice(x)[1] && <img src={imagesExercice(x)[1]} alt="" width={40} height={40} style="border-radius:10px;object-fit:cover;flex:none" loading="lazy" />}
-                <span><span style="display:block;font-weight:500">{x.nom}</span><span class="muted petit">{x.principaux.map((m) => NOM_MUSCLE[m]).join(', ')}</span></span>
-              </span>
-              <Icone n="plus" t={18} />
-            </button>
-          ))}
-        </div>
+    <div class="feuille" onClick={(ev) => ev.target === ev.currentTarget && !creation && fermer()}>
+      <div role="dialog" aria-label={creation ? 'Créer un exercice' : 'Ajouter un exercice'}>
+        {creation ? <EditeurExercice nom={q.trim()} fermer={() => setCreation(false)} fini={choisir} /> : (
+          <>
+            <div class="between"><h2 style="font-size:18px">Ajouter un exercice</h2><button class="lien" onClick={fermer}>Fermer</button></div>
+            <label class="recherche"><Icone n="loupe" t={18} /><span class="sr">Chercher</span>
+              <input type="search" placeholder="Nom ou muscle" value={q} onInput={(ev) => setQ(ev.currentTarget.value)} /></label>
+            <button class="btn contour petit" onClick={() => setCreation(true)}><Icone n="plus" t={16} e={2.2} />{q.trim() ? `Créer « ${q.trim()} »` : 'Créer un exercice'}</button>
+            <div class="inner" style="background:transparent;box-shadow:none;padding:0">
+              {liste.map((x) => (
+                <button key={x.id} class="ligne" style="width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left" onClick={() => choisir(x)}>
+                  <span class="row" style="min-width:0">
+                    {vignette(x) ? <img src={vignette(x)} alt="" width={40} height={40} style="border-radius:10px;object-fit:cover;flex:none" loading="lazy" />
+                      : <span class="rond clair" style="width:40px;height:40px;border-radius:10px;flex:none"><Icone n="muscu" t={18} /></span>}
+                    <span><span style="display:block;font-weight:500">{x.nom}</span><span class="muted petit">{x.principaux.map((m) => NOM_MUSCLE[m]).join(', ')}{x.perso ? ' · créé par toi' : ''}</span></span>
+                  </span>
+                  <Icone n="plus" t={18} />
+                </button>
+              ))}
+              {!liste.length && <div class="vide">Aucun exercice trouvé : crée le tien avec le bouton ci-dessus.</div>}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

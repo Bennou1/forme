@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { ajouterEntree, ecrireRecette, garderAliment, jour, lireRecette, mesRecettes, uid } from '../lib/db';
 import { reduireImage } from '../lib/fond';
-import { VUES_INTEGREES, commeAliment, macrosVue, vuePerso, type RecetteVue } from '../lib/recettes';
+import { decaler } from '../lib/etat';
+import { multiplier } from '../lib/nutriments';
+import { VUES_INTEGREES, avecDetail, commeAliment, macrosVue, vuePerso, type RecetteVue } from '../lib/recettes';
 import { REPAS, type IngredientRecette, type RecettePerso, type Repas } from '../lib/types';
 import { BarreHaut, Icone, MACROS, aller, fmt, useDonnees } from '../ui/base';
 import { RechercheAliment } from './AjoutAliment';
@@ -86,15 +88,16 @@ export function RecettePersoPage({ id }: { id: string }) {
 function FicheRecette({ v }: { v: RecetteVue }) {
   const [portions, setPortions] = useState(1);
   const [repas, setRepas] = useState<Repas>(v.repas);
+  const [date, setDate] = useState(jour());
   const m = macrosVue(v, portions);
   const k = portions / v.rendement;
 
   async function ajouter() {
-    const a = commeAliment(v);
+    const a = commeAliment(await avecDetail(v));
     await garderAliment(a);
-    await ajouterEntree({ date: jour(), repas, alimentId: a.id, nom: portions > 1 ? `${v.titre} (×${portions})` : v.titre, grammes: Math.round(m.grammes),
-      kcal: Math.round(m.kcal), proteines: Math.round(m.proteines * 10) / 10, glucides: Math.round(m.glucides * 10) / 10, lipides: Math.round(m.lipides * 10) / 10, fibres: Math.round(m.fibres * 10) / 10 });
-    aller('/nutrition');
+    await ajouterEntree({ date, repas, alimentId: a.id, nom: portions > 1 ? `${v.titre} (×${portions})` : v.titre, grammes: Math.round(m.grammes),
+      kcal: Math.round(m.kcal), proteines: Math.round(m.proteines * 10) / 10, glucides: Math.round(m.glucides * 10) / 10, lipides: Math.round(m.lipides * 10) / 10, fibres: Math.round(m.fibres * 10) / 10, n: multiplier(a.n, m.grammes / 100) });
+    aller(`/nutrition?date=${date}`);
   }
 
   return (
@@ -151,7 +154,13 @@ function FicheRecette({ v }: { v: RecetteVue }) {
       <div class="row" style="gap:6px;flex-wrap:wrap">
         {REPAS.map((x) => <button key={x.id} class={`chip${repas === x.id ? ' actif' : ''}`} onClick={() => setRepas(x.id)}>{x.nom}</button>)}
       </div>
-      <button class="btn" onClick={ajouter}>Ajouter au {REPAS.find((x) => x.id === repas)!.nom.toLowerCase()} d’aujourd’hui</button>
+      <div class="row" style="gap:6px;flex-wrap:wrap" role="group" aria-label="Jour">
+        {([[-1, 'Hier'], [0, 'Aujourd’hui'], [1, 'Demain']] as const).map(([n, nom]) => {
+          const x = decaler(jour(), n);
+          return <button key={n} class={`chip${date === x ? ' actif' : ''}`} aria-pressed={date === x} onClick={() => setDate(x)}>{nom}</button>;
+        })}
+      </div>
+      <button class="btn" onClick={ajouter}>Ajouter au {REPAS.find((x) => x.id === repas)!.nom.toLowerCase()}{date === jour() ? ' d’aujourd’hui' : date < jour() ? ' d’hier' : ' de demain'}</button>
       {v.perso && (
         <button class="btn contour petit" style="color:var(--bad-fg);border-color:var(--bad-fg)" onClick={async () => {
           if (!confirm(`Supprimer « ${v.titre} » de tes recettes ?`)) return;

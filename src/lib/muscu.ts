@@ -38,7 +38,7 @@ export function meilleureSerie(series: Serie[]) {
   let best: { kg: number; reps: number; rm: number } | null = null;
   for (const s of series) {
     if (!s.faite || !s.reps) continue;
-    const kg = s.kg ?? 0;
+    const kg = s.kg || 0;
     const rm = unRM(kg, s.reps);
     if (!best || rm > best.rm || (rm === best.rm && s.reps > best.reps)) best = { kg, reps: s.reps, rm };
   }
@@ -55,9 +55,9 @@ export function historique(seances: Seance[], exerciceId: string) {
       const faites = e.series.filter((y) => y.faite);
       return {
         date: s.debut, seanceId: s.id, series: faites, meilleure: meilleureSerie(faites),
-        volume: faites.reduce((a, y) => a + (y.kg ?? 0) * (y.reps ?? 0), 0),
-        reps: faites.reduce((a, y) => a + (y.reps ?? 0), 0),
-        kgMax: Math.max(...faites.map((y) => y.kg ?? 0)),
+        volume: faites.reduce((a, y) => a + (y.kg || 0) * (y.reps || 0), 0),
+        reps: faites.reduce((a, y) => a + (y.reps || 0), 0),
+        kgMax: Math.max(...faites.map((y) => y.kg || 0)),
       };
     })
     .sort((a, b) => a.date - b.date);
@@ -73,15 +73,15 @@ export function records(seances: Seance[], seance: Seance) {
     if (!avant.length) continue;
     const pdc = faites.every((y) => !y.kg);
     if (pdc) {
-      const maxReps = Math.max(...faites.map((y) => y.reps ?? 0));
-      const avantMax = Math.max(...avant.flatMap((h) => h.series.filter((y) => !y.kg).map((y) => y.reps ?? 0)), 0);
+      const maxReps = Math.max(...faites.map((y) => y.reps || 0));
+      const avantMax = Math.max(...avant.flatMap((h) => h.series.filter((y) => !y.kg).map((y) => y.reps || 0)), 0);
       if (maxReps > avantMax) out.push({ exerciceId: e.exerciceId, nom: e.nom, type: 'Reps', valeur: `${maxReps} reps (avant ${avantMax})` });
       continue;
     }
     const best = meilleureSerie(faites);
     const avantRM = Math.max(...avant.map((h) => h.meilleure?.rm ?? 0));
     const avantKg = Math.max(...avant.map((h) => h.kgMax));
-    const kgMax = Math.max(...faites.map((y) => y.kg ?? 0));
+    const kgMax = Math.max(...faites.map((y) => y.kg || 0));
     if (kgMax > avantKg) out.push({ exerciceId: e.exerciceId, nom: e.nom, type: 'Charge', valeur: `${kgMax} kg (avant ${avantKg})` });
     else if (best && best.rm > avantRM + 0.01) out.push({ exerciceId: e.exerciceId, nom: e.nom, type: '1RM estimé', valeur: `${best.kg} kg × ${best.reps} ≈ ${Math.round(best.rm)} kg` });
   }

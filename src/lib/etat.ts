@@ -135,7 +135,7 @@ export async function serieJours() {
 
 // ---------- Muscu ----------
 export const volumeSeance = (s: Seance) =>
-  s.exercices.reduce((a, e) => a + e.series.filter((x) => x.faite).reduce((b, x) => b + (x.kg ?? 0) * (x.reps ?? 0), 0), 0);
+  s.exercices.reduce((a, e) => a + e.series.filter((x) => x.faite).reduce((b, x) => b + (x.kg || 0) * (x.reps || 0), 0), 0);
 export const seriesFaites = (s: Seance) => s.exercices.reduce((a, e) => a + e.series.filter((x) => x.faite).length, 0);
 
 /** Estimation du max sur 1 répétition (formule d'Epley), utilisée pour repérer les records. */

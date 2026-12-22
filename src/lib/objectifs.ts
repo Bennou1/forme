@@ -11,7 +11,7 @@
 //  - Ajustement : chaque semaine la dépense réelle est recalculée à partir de l'apport moyen et de la
 //    tendance du poids (≈ 7 700 kcal par kg), comme le font les applis de suivi « adaptatives ».
 import type { Course, EntreeRepas, Objectifs, Pesee, Profil, Seance } from './types';
-import { EXERCICES, type TypeCharge } from '../data/exercices';
+import { exercice, type TypeCharge } from '../data/exercices';
 
 const KCAL_PAR_KG = 7700;
 const arrondi = (x: number, pas: number) => Math.round(x / pas) * pas;
@@ -82,15 +82,15 @@ export interface BilanMuscu { kcal: number; series: number; tonnage: number }
 export function bilanMuscu(s: Seance, poids: number): BilanMuscu {
   let joules = 0, kcalFixe = 0, series = 0, tonnage = 0;
   for (const ex of s.exercices) {
-    const type = EXERCICES.find((e) => e.id === ex.exerciceId)?.type ?? 'charge';
+    const type = exercice(ex.exerciceId).type;
     const m = MECA[ex.exerciceId] ?? MECA_DEFAUT[type];
     for (const x of ex.series) {
       if (!x.faite) continue;
       series++;
       kcalFixe += KCAL_SERIE_PAR_KG * poids;
-      if (m.met) { kcalFixe += (m.met - 1) * poids * Math.min(3600, Math.max(0, x.duree ?? 0)) / 3600; continue; }
-      const reps = Math.min(100, Math.max(0, x.reps ?? 0));
-      const kg = Math.min(500, Math.max(0, x.kg ?? 0)) * (m.mult ?? 1);
+      if (m.met) { kcalFixe += (m.met - 1) * poids * Math.min(3600, Math.max(0, x.duree || 0)) / 3600; continue; }
+      const reps = Math.min(100, Math.max(0, x.reps || 0));
+      const kg = Math.min(500, Math.max(0, x.kg || 0)) * (m.mult ?? 1);
       tonnage += kg * reps;
       joules += (kg + (m.corps ?? 0) * poids) * 9.81 * m.amp * reps;
     }

@@ -21,10 +21,13 @@ export interface Exercice {
   type: TypeCharge;
   image?: string;          // dossier dans free-exercise-db
   conseils: string[];
+  perso?: boolean;         // créé par toi
+  photo?: string;          // image choisie par toi (data:…)
 }
 
 const IMG = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
-export const imagesExercice = (e: Exercice) => (e.image ? [`${IMG}${e.image}/0.jpg`, `${IMG}${e.image}/1.jpg`] : []);
+/** Photo de départ et photo d'arrivée du mouvement (une seule pour un exercice à toi, ou aucune). */
+export const imagesExercice = (e: Exercice) => (e.photo ? [e.photo] : e.image ? [`${IMG}${e.image}/0.jpg`, `${IMG}${e.image}/1.jpg`] : []);
 export const lienVideo = (e: Exercice) => `https://www.youtube.com/results?search_query=${encodeURIComponent(e.nom + ' technique')}`;
 
 const E = (id: string, nom: string, principaux: Muscle[], secondaires: Muscle[], type: TypeCharge, image: string | undefined, conseils: string[]): Exercice =>
@@ -155,8 +158,12 @@ export const EXERCICES: Exercice[] = [
 ];
 
 const parId = new Map(EXERCICES.map((e) => [e.id, e]));
+/** Exercices créés dans l'appli, chargés au démarrage (voir lib/exercicesPerso.ts). */
+let perso = new Map<string, Exercice>();
+export const definirPerso = (liste: Exercice[]) => { perso = new Map(liste.map((e) => [e.id, e])); };
+export const vignette = (e: Exercice) => { const i = imagesExercice(e); return i[1] ?? i[0]; };
 export function exercice(id: string, nomSecours = 'Exercice'): Exercice {
-  return parId.get(id) ?? { id, nom: nomSecours, principaux: [], secondaires: [], type: 'charge', conseils: [] };
+  return parId.get(id) ?? perso.get(id) ?? { id, nom: nomSecours, principaux: [], secondaires: [], type: 'charge', conseils: [] };
 }
 
 /** Retrouve un exercice à partir d'un nom Hevy (français ou anglais) quand l'id n'est pas connu. */

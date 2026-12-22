@@ -249,6 +249,32 @@ export const ALIMENTS_DE_BASE: Aliment[] = BASE.map(([nom, kcal, p, g, l, f, por
   portions: portions?.map(([n, gr]) => ({ nom: n, grammes: gr })), maj: 0,
 }));
 
+/**
+ * Vitamines et minéraux des aliments de base : fiche Ciqual équivalente (code, facteur éventuel quand la fiche
+ * est donnée pour l'aliment cru ou moins dense). Pas d'équivalent sérieux pour la whey : elle reste sans détail.
+ */
+const CIQUAL_DE_BASE: Record<string, [number, number?]> = {
+  'Blanc de poulet, cru': [36017], 'Blanc de poulet, cuit': [36017, 1.32], 'Steak haché 5 % MG, cru': [6250], 'Jambon blanc': [28900],
+  'Thon au naturel, égoutté': [26181], 'Saumon, cru': [26036], 'Œuf entier': [22000], 'Blanc d’œuf': [22001], 'Skyr nature': [19663],
+  'Fromage blanc 0 %': [19644], 'Yaourt nature': [19593], 'Lait demi-écrémé': [19041], 'Emmental': [12115], 'Mozzarella': [19590],
+  'Flocons d’avoine': [32140], 'Riz basmati, cuit': [9125], 'Riz, cru': [9100], 'Pâtes, cuites': [9811, 0.84], 'Pâtes, crues': [9810],
+  'Quinoa, cuit': [9341, 0.8], 'Pain complet': [7110], 'Baguette': [7001], 'Pomme de terre, cuite': [4003], 'Patate douce, cuite': [4102],
+  'Lentilles, cuites': [20587], 'Pois chiches, cuits': [20507], 'Banane': [13005], 'Pomme': [13039], 'Fruits rouges surgelés': [13015],
+  'Avocat': [13004], 'Tomate': [20584], 'Carotte, crue': [20009], 'Brocoli, cuit': [20302], 'Haricots verts, cuits': [20030],
+  'Courgette, cuite': [20021], 'Huile d’olive': [17270], 'Beurre': [16400], 'Amandes': [15000], 'Beurre de cacahuète': [15202],
+  'Chocolat noir 70 %': [31074], 'Miel': [31008], 'Lait de coco': [18041, 0.88], 'Crème fraîche légère 15 %': [19431], 'Sauce tomate nature': [25525],
+  'Tortilla de blé': [7815], 'Petits pois, cuits': [20326], 'Cacao en poudre non sucré': [18100], 'Granola': [32145], 'Kiwi': [13021],
+  'Haricots rouges, cuits': [20503], 'Poivron': [20041], 'Oignon': [20034], 'Nouilles de blé, cuites': [9811, 0.84], 'Sauce soja': [11104],
+  'Salade verte': [20031], 'Parmesan': [12120], 'Pain à burger': [7259], 'Galette de riz soufflé': [7352], 'Cottage cheese': [19641],
+  'Ananas': [13002], 'Yaourt grec 0 %': [19663], 'Noix': [15005], 'Fromage frais léger': [12069], 'Champignons de Paris': [20056],
+  'Crevettes cuites décortiquées': [10033], 'Épinards, cuits': [20336],
+};
+/** Détail pour 100 g d'un aliment de base, pris dans la table Ciqual chargée. */
+export function detailDeBase(nom: string, ciq: Aliment[]): Nutriments | undefined {
+  const c = CIQUAL_DE_BASE[nom];
+  return c && multiplier(ciq.find((a) => a.id === `ciqual:${c[0]}`)?.n, c[1] ?? 1);
+}
+
 const sansAccents = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 export function chercherLocal(texte: string, connus: Aliment[]) {
   const mots = sansAccents(texte).split(/\s+/).filter(Boolean);

@@ -4,6 +4,8 @@ import { exporterDonnees, restaurerDonnees } from '../lib/sauvegarde';
 import { PROFIL_DEFAUT, objectifsCourants } from '../lib/etat';
 import { importerCSVHevy } from '../lib/import';
 import { calculerObjectifs } from '../lib/objectifs';
+import { LienPerso } from '../ui/LienPerso';
+import { lireNombre } from '../lib/nombre';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
 import { changerFond } from '../lib/fond';
@@ -24,7 +26,7 @@ export function Profil() {
   const set = <K extends keyof TProfil>(k: K, v: TProfil[K]) => setP({ ...p, [k]: v });
   const nombre = (k: keyof TProfil, label: string, pas = 1) => (
     <label class="etiquette">{label}
-      <input class="champ" inputMode="decimal" step={pas} value={String(p[k])} onChange={(e) => set(k, Number(e.currentTarget.value.replace(',', '.')) as never)} />
+      <input class="champ" inputMode="decimal" step={pas} value={String(p[k])} onChange={(e) => { const n = lireNombre(e.currentTarget.value); if (n === null) e.currentTarget.value = String(p[k]); else { e.currentTarget.value = String(n); set(k, n as never); } }} />
     </label>
   );
   const choix = <K extends keyof TProfil>(k: K, options: [TProfil[K], string][]) => (
@@ -212,7 +214,7 @@ function Synchro() {
   const [jeton, setJeton] = useState('');
   const [attente, setAttente] = useState(false);
   useEffect(() => suivreSynchro(setEtat), []);
-  if (!synchroPossible()) return null;
+  if (!synchroPossible()) return <LienPerso pourSynchro />;
   const il = etat.derniere ? Math.round((Date.now() - etat.derniere) / 60000) : null;
   async function lancer(f: () => Promise<void>) { setAttente(true); try { await f(); } finally { setAttente(false); } }
 

@@ -1,6 +1,6 @@
 // Vue commune des recettes : celles de l'appli et les tiennes (« Mes recettes »).
 import { RECETTES, type Recette } from '../data/recettes';
-import { ALIMENTS_DE_BASE, pour } from './aliments';
+import { ALIMENTS_DE_BASE, chargerCiqual, detailDeBase, pour } from './aliments';
 import { additionner, multiplier } from './nutriments';
 import type { Aliment, Macros100, RecettePerso, Repas } from './types';
 
@@ -59,4 +59,11 @@ export function commeAliment(v: RecetteVue): Aliment {
     portions: [{ nom: '1 portion', grammes: Math.round(un.grammes) }],
     n: v.ingredients.some((i) => i.m.n) ? multiplier(additionner(v.ingredients.map((i) => multiplier(i.m.n, i.grammes / 100))), 100 / Math.max(1, v.ingredients.reduce((s, i) => s + i.grammes, 0))) : undefined,
   };
+}
+
+/** La même recette avec les vitamines et minéraux de chaque ingrédient (table Ciqual pour les aliments de base). */
+export async function avecDetail(v: RecetteVue): Promise<RecetteVue> {
+  if (v.ingredients.every((i) => i.m.n)) return v;
+  const ciq = await chargerCiqual().catch(() => []);
+  return { ...v, ingredients: v.ingredients.map((i) => (i.m.n ? i : { ...i, m: { ...i.m, n: detailDeBase(i.nom, ciq) } })) };
 }

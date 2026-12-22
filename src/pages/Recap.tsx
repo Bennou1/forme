@@ -76,8 +76,8 @@ export function Recap({ id }: { id: string }) {
         <div class="inner">
           {s.exercices.map((e, i) => {
             const avant = derniereFois(toutes, e.exerciceId, s.debut);
-            const reps = e.series.reduce((a, y) => a + (y.reps ?? 0), 0);
-            const repsAvant = avant?.series.reduce((a, y) => a + (y.reps ?? 0), 0);
+            const reps = e.series.reduce((a, y) => a + (y.reps || 0), 0);
+            const repsAvant = avant?.series.reduce((a, y) => a + (y.reps || 0), 0);
             const diff = repsAvant !== undefined ? reps - repsAvant : null;
             return (
               <a class="ligne" key={i} href={`#/exercice/${encodeURIComponent(e.exerciceId)}`} style="align-items:flex-start">

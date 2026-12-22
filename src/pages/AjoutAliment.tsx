@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ajouterEntree, alimentsConnus, garderAliment, jour, uid } from '../lib/db';
-import { SOURCE_CIQUAL, chargerCiqual, chargerFastFood, chercherDans, chercherLocal, chercherOFF, memeProduit, pour, produitParCode } from '../lib/aliments';
+import { SOURCE_CIQUAL, chargerCiqual, chargerFastFood, chercherDans, chercherLocal, chercherOFF, detailDeBase, memeProduit, pour, produitParCode } from '../lib/aliments';
 import { demarrerScan, prechargerScan, type ControleScan } from '../lib/scan';
 import { objectifsCourants } from '../lib/etat';
 import { ListeNutriments, Nova, Nutriscore } from '../ui/Nutriments';
@@ -72,7 +72,8 @@ export function RechercheAliment({ bouton, valider, portions = true, initial = '
     }
   }
 
-  const choisir = (a: Aliment) => setChoisi(a);
+  /** Les aliments de base prennent leurs vitamines et minéraux dans la fiche Ciqual équivalente. */
+  const choisir = (a: Aliment) => setChoisi(!a.n && a.id.startsWith('base:') ? { ...a, n: detailDeBase(a.nom, ciq) } : a);
 
   return (
     <>
