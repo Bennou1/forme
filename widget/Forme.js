@@ -221,14 +221,14 @@ function widget(d, famille) {
   return w;
 }
 
-/** Récupère le réglage copié par Forme, puis vide le presse-papiers. */
-async function regler() {
-  const t = (Pasteboard.paste() || "").trim();
+/** Range le réglage copié par Forme, puis vide le presse-papiers. */
+async function regler(t) {
+  t = (t || "").trim();
   if (!t.startsWith("FORME1:")) return false;
   const r = JSON.parse(Data.fromBase64String(t.slice(7)).toRawString());
   if (!r.jeton || !r.cle) return false;
   Keychain.set(TROUSSEAU, JSON.stringify({ jeton: r.jeton, cle: r.cle }));
-  Pasteboard.copy("");
+  try { Pasteboard.copy(""); } catch (e) {}
   return true;
 }
 async function dire(titre, message) { const a = new Alert(); a.title = titre; a.message = message; a.addAction("OK"); await a.present(); }
@@ -237,8 +237,15 @@ if (config.runsInWidget) {
   Script.setWidget(widget(Keychain.contains(TROUSSEAU) ? await donnees() : null, config.widgetFamily));
 } else {
   let neuf = false;
-  try { neuf = await regler(); } catch (e) {}
-  if (!Keychain.contains(TROUSSEAU)) await dire("Widget Forme", "Ouvre Forme › Profil › Widget iPhone et touche « Activer le widget ».");
+  try { neuf = await regler(Pasteboard.paste()); } catch (e) {}
+  if (!neuf && !Keychain.contains(TROUSSEAU)) {   // collage automatique refusé par l'iPhone : on laisse coller à la main
+    const a = new Alert();
+    a.title = "Widget Forme"; a.message = "Appuie longtemps dans la case, touche Coller, puis Valider.\n\nRien à coller ? Dans Forme › Profil, touche d'abord « Activer le widget ».";
+    a.addSecureTextField("Réglage copié par Forme", ""); a.addAction("Valider"); a.addCancelAction("Annuler");
+    if ((await a.presentAlert()) !== -1) try { neuf = await regler(a.textFieldValue(0)); } catch (e) {}
+  }
+  if (neuf) await dire("C'est réglé", "Ajoute maintenant un widget Scriptable à ton écran d'accueil et choisis le script « Forme ».");
+  if (!Keychain.contains(TROUSSEAU)) await dire("Pas encore réglé", "Ouvre Forme › Profil › Widget iPhone, touche « Activer le widget », puis reviens ici.");
   else {
     let d = await donnees();
     // Juste après l'activation, Forme peut mettre quelques secondes à envoyer les premiers chiffres
