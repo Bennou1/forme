@@ -10,8 +10,8 @@ export const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { 
 
 // Libellés du site en français, tel qu'il s'affiche sur l'iPhone de Ben (en anglais : « Download wellness data », « Steps », « Download Old Data »)
 const DANS_INTERVALS = 'Dans intervals.icu, onglet Connexions (en bas), cadre Garmin Connect';
-const APRES = 'Juste en dessous, touche « Téléch. d’anciennes données », attends quelques minutes, puis reviens ici et touche Actualiser.';
-const GARMIN_CONNECT = 'Sur connect.garmin.com, page « Informations sur le compte », ligne Intervals.icu : active « Daily Health Stats » (statistiques de santé quotidiennes).';
+const APRES = 'Synchronise ta montre dans l’appli Garmin Connect, attends quelques minutes, puis reviens ici et touche Actualiser. (Pour les anciens jours : active aussi « Données historiques » chez Garmin, puis touche « Téléch. d’anciennes données » dans intervals.icu.)';
+const GARMIN_CONNECT = 'Sur connect.garmin.com, page « Informations sur le compte », rubrique Intervals.icu : active « Statistiques de santé quotidiennes ».';
 
 /** Ce qui bloque, et quoi toucher, dans l'ordre. */
 const AIDE: Partial<Record<CausePas, { titre: string; etapes: string[] }>> = {
