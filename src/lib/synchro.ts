@@ -3,15 +3,16 @@
 // on fusionne (la version la plus récente de chaque élément gagne), puis on renvoie si quelque chose a changé.
 import { db, signaler, surChangement } from './db';
 import { FICHE, IMAGE, fichesPhysique } from './physique';
-import { resumeWidget, widgetActif } from './widget';
+import { resumeWidget } from './widget';
 import { CLE_LOCALE, depuisB64u, exporterDonnees, restaurerDonnees } from './sauvegarde';
 
 export const DEPOT = 'Bennou1/forme-donnees';
 const FICHIER = 'donnees.bin';
 export const LIEN_CREER_CLE = 'https://github.com/settings/personal-access-tokens/new?name=Forme%20synchro'
-  + '&description=Synchro%20chiffr%C3%A9e%20de%20l%E2%80%99appli%20Forme%20(d%C3%A9p%C3%B4t%20forme-donnees)&expires_in=none&contents=write';
+  + '&description=Synchro%20chiffr%C3%A9e%20de%20l%E2%80%99appli%20Forme%20(d%C3%A9p%C3%B4t%20forme-donnees)&expires_in=none&contents=write&gists=write';
 
-export interface EtatSynchro { jeton?: string; derniere?: number; erreur?: string }
+/** widgetRefuse : la clé GitHub n'a pas encore le droit d'écrire le résumé du widget. */
+export interface EtatSynchro { jeton?: string; derniere?: number; erreur?: string; widgetRefuse?: boolean }
 
 // L'état est écrit sans prévenir les écrans (sinon chaque synchro en relancerait une autre).
 const lireEtat = async () => ((await (await db()).get('kv', 'synchro')) ?? {}) as EtatSynchro;
@@ -110,17 +111,39 @@ async function synchroniserPhotos(jeton: string) {
   if (recues) signaler();
 }
 
-/** Résumé du jour pour le widget : renvoyé seulement quand il a changé (les pas, le widget les relit lui-même). */
-async function publierWidget(jeton: string) {
-  if (!(await widgetActif())) return;
+/** Identifiant du gist secret lu par le widget : rangé dans le dépôt privé, jamais dans le code (public). */
+async function gistWidget(jeton: string) {
+  const base = await db();
+  const connu = (await base.get('kv', 'widget-gist')) as string | undefined;
+  if (connu) return connu;
+  const r = await api(jeton, '/contents/widget-gist.txt', { headers: { Accept: 'application/vnd.github.raw+json' } });
+  const id = r.ok ? (await r.text()).trim() : '';
+  if (!/^[0-9a-f]{20,40}$/.test(id)) return;
+  await base.put('kv', id, 'widget-gist');
+  return id;
+}
+
+/** Résumé du jour pour le widget, envoyé seulement quand il a changé. Renvoie true si la clé n'a pas le droit « Gists ». */
+async function publierWidget(jeton: string): Promise<boolean | undefined> {
   const base = await db();
   const resume = await resumeWidget();
-  const empreinte = JSON.stringify({ ...resume, pas: null });
-  if ((await base.get('kv', 'widget-envoye')) === empreinte) return;
-  const r = await api(jeton, '/contents/widget.bin');
-  if (!r.ok && r.status !== 404) return;
-  const sha = r.ok ? ((await r.json()) as { sha: string }).sha : undefined;
-  if (await envoyer(jeton, new TextEncoder().encode(JSON.stringify({ ...resume, maj: Date.now() })), sha, 'widget.bin')) await base.put('kv', empreinte, 'widget-envoye');
+  const empreinte = JSON.stringify(resume);
+  if ((await base.get('kv', 'widget-envoye')) === empreinte) return false;
+  const id = await gistWidget(jeton);
+  if (!id) return;
+  const gist = (init: RequestInit = {}) => fetch(`https://api.github.com/gists/${id}`, {
+    ...init, cache: 'no-store', headers: { Authorization: `Bearer ${jeton}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+  });
+  let pas = resume.pas;
+  if (pas === null) { // cet appareil n'a pas les pas du jour : on garde ceux que l'autre a déjà envoyés
+    try {
+      const avant = JSON.parse(((await (await gist()).json()) as { files: Record<string, { content: string }> }).files['w.json'].content);
+      if (avant.jour === resume.jour) pas = avant.pas ?? null;
+    } catch { /* rien d'exploitable en ligne */ }
+  }
+  const r = await gist({ method: 'PATCH', body: JSON.stringify({ files: { 'w.json': { content: JSON.stringify({ ...resume, pas, maj: Date.now() }) } } }) });
+  if (r.ok) { await base.put('kv', empreinte, 'widget-envoye'); return false; }
+  return r.status === 403 || r.status === 404 ? true : undefined;
 }
 
 const signature = (d: Record<string, unknown>) => { const { exporteLe: _e, ...reste } = d; return JSON.stringify(reste); };
@@ -143,8 +166,9 @@ export function synchroniser(): Promise<void> {
         if (await envoyer(etat.jeton, new TextEncoder().encode(JSON.stringify(local)), enLigne.sha)) break;
       }
       await synchroniserPhotos(etat.jeton);
-      await publierWidget(etat.jeton);
-      await ecrireEtat({ ...(await lireEtat()), derniere: Date.now(), erreur: undefined });
+      const refus = await publierWidget(etat.jeton);
+      const avant = await lireEtat();
+      await ecrireEtat({ ...avant, derniere: Date.now(), erreur: undefined, widgetRefuse: refus ?? avant.widgetRefuse });
     } catch (e) {
       const message = e instanceof ErreurSynchro ? e.message : 'Pas de réseau : la synchro reprendra toute seule.';
       await ecrireEtat({ ...(await lireEtat()), erreur: message });
@@ -160,9 +184,6 @@ export async function enregistrerJeton(jeton: string | undefined) {
   await ecrireEtat({ ...(await lireEtat()), jeton: jeton?.trim() || undefined, erreur: undefined });
   if (jeton) await synchroniser();
 }
-
-/** Ce que le widget iPhone doit connaître pour lire son résumé (copié à la demande, jamais envoyé). */
-export const reglageWidget = (jeton: string) => `FORME1:${btoa(JSON.stringify({ jeton, cle: lienPerso() }))}`;
 
 /** Synchro automatique : au lancement, au retour dans l'appli, 2 s après chaque modification, et chaque minute. */
 export function demarrerSynchro() {

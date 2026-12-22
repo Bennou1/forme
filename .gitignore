@@ -29,3 +29,6 @@ perso/
 # Outils locaux
 .claude/
 .impeccable/
+
+# Widget Claude (contient l’adresse secrète du résumé)
+widget-claude/

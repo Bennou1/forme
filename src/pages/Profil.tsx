@@ -5,12 +5,11 @@ import { PROFIL_DEFAUT, objectifsCourants } from '../lib/etat';
 import { importerCSVHevy } from '../lib/import';
 import { calculerObjectifs } from '../lib/objectifs';
 import { LienPerso } from '../ui/LienPerso';
-import { activerWidget } from '../lib/widget';
 import { lireNombre } from '../lib/nombre';
 import type { Profil as TProfil } from '../lib/types';
 import { BarreHaut, THEMES, appliquerTheme, fmt, themeChoisi, useDonnees, type Theme } from '../ui/base';
 import { changerFond } from '../lib/fond';
-import { LIEN_CREER_CLE, enregistrerJeton, reglageWidget, suivreSynchro, synchroPossible, synchroniser, type EtatSynchro } from '../lib/synchro';
+import { LIEN_CREER_CLE, enregistrerJeton, suivreSynchro, synchroPossible, synchroniser, type EtatSynchro } from '../lib/synchro';
 import { MODELES_CLAUDE, MODELE_GEMINI_DEFAUT, ecrireReglagesIA, lireReglagesIA, verifierCle, type ReglagesIA } from '../lib/photoIA';
 
 
@@ -210,31 +209,24 @@ function ReglagesPhoto() {
   );
 }
 
-const OUVRIR_SCRIPT = 'scriptable:///run/Forme';
-
-/** Widget iPhone : passe par l'appli gratuite Scriptable (une appli web ne peut pas créer de widget elle-même). */
-function WidgetIphone({ jeton }: { jeton: string }) {
-  const [fait, setFait] = useState(false);
-  const [erreur, setErreur] = useState('');
-  async function activer() {
-    try { await navigator.clipboard.writeText(reglageWidget(jeton)); } catch { setErreur('Copie refusée par l’iPhone : réessaie.'); return; }
-    setErreur(''); setFait(true);
-    await activerWidget();
-    synchroniser();
-    location.href = OUVRIR_SCRIPT;
-  }
+/** Widget iPhone : fait avec l'appli Claude, il lit le résumé que la synchro envoie. */
+function WidgetIphone({ refuse }: { refuse?: boolean }) {
   return (
     <section class="card col">
-      <h2>Widget iPhone</h2>
-      <div class="muted petit">Tes calories, tes protéines et tes pas sur l’écran d’accueil. Il faut l’appli gratuite Scriptable, celle de ton widget budget.</div>
-      <button class="btn petit" onClick={activer}>Activer le widget</button>
-      <div class="muted petit">
-        1. Touche le bouton depuis ton iPhone : Scriptable s’ouvre, accepte le collage.<br />
-        2. Écran d’accueil : appuie longtemps › Modifier › Ajouter un widget › Scriptable.<br />
-        3. Appuie longtemps sur ce widget › Modifier le widget › Script : <b>Forme</b>.
-      </div>
-      {fait && <a class="lien petit" href={OUVRIR_SCRIPT}>Scriptable ne s’est pas ouvert ? Touche ici</a>}
-      {erreur && <div class="petit" role="alert">{erreur}</div>}
+      <div class="between"><h2>Widget iPhone</h2><span class={`tag ${refuse ? 'warn' : 'ok'}`}>{refuse ? 'À autoriser' : 'Relié'}</span></div>
+      {refuse ? (
+        <>
+          <div class="muted petit">
+            Ta clé GitHub doit pouvoir envoyer tes chiffres au widget. À faire une seule fois :<br />
+            1. Ouvre la page ci-dessous, touche <b>Forme synchro</b>, puis <b>Edit</b>.<br />
+            2. Dans <b>Permissions</b> › <b>Account</b>, ajoute <b>Gists</b> en <b>Read and write</b>.<br />
+            3. Touche <b>Update</b>. La clé reste la même, rien à recoller.
+          </div>
+          <a class="btn petit" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">Ouvrir mes clés GitHub</a>
+        </>
+      ) : (
+        <div class="muted petit">Calories restantes, macros, pas et poids, envoyés à chaque changement. Le widget se place depuis l’appli Claude et se met à jour toutes les 15 à 60 minutes. Ce résumé n’est pas chiffré : il est à une adresse secrète, à ne pas partager.</div>
+      )}
     </section>
   );
 }
@@ -278,11 +270,11 @@ function Synchro() {
             {attente ? 'Connexion…' : 'Activer la synchro'}
           </button>
           {etat.erreur && <div class="petit" role="status">{etat.erreur}</div>}
-          <div class="muted petit">La clé reste sur cet appareil et ne sert qu’à ce dépôt privé.</div>
+          <div class="muted petit">La clé reste sur cet appareil. Elle ne sert qu’à ce dépôt privé et au résumé du widget.</div>
         </>
       )}
     </section>
-    {etat.jeton && <WidgetIphone jeton={etat.jeton} />}
+    {etat.jeton && etat.derniere && <WidgetIphone refuse={etat.widgetRefuse} />}
     </>
   );
 }
