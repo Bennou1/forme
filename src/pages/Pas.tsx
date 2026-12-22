@@ -1,12 +1,25 @@
-// Pas du jour, de la semaine et moyenne : lus sur la montre toutes les 5 minutes, ou saisis à la main.
+// Pas du jour, de la semaine et moyenne : relus toutes les 5 minutes (Garmin les envoie plusieurs fois par jour), ou saisis à la main.
 import { useState } from 'preact/hooks';
 import { jour } from '../lib/db';
 import { decaler, objectifsCourants } from '../lib/etat';
-import { importerPas, lireMontre } from '../lib/montre';
-import { kcalPas, kmPas, lirePasMontre, pasParDate, saisirPas } from '../lib/pas';
+import { LIEN_INTERVALS, importerPas, lireMontre } from '../lib/montre';
+import { causePas, kcalPas, kmPas, lirePasMontre, pasParDate, saisirPas, type CausePas } from '../lib/pas';
 import { BarreHaut, fmt, pct, useDonnees } from '../ui/base';
 
 export const heure = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+const DANS_INTERVALS = 'Dans intervals.icu › Settings, cadre Garmin';
+const APRES = 'Touche « Download old data » dans ce même cadre, attends quelques minutes, puis reviens ici et touche Actualiser.';
+const GARMIN_CONNECT = 'Dans ton compte Garmin Connect, rubrique des applis connectées : ouvre intervals.icu et active les statistiques de santé quotidiennes (« Daily Health Statistics »).';
+
+/** Ce qui bloque, et quoi toucher, dans l'ordre. */
+const AIDE: Partial<Record<CausePas, { titre: string; etapes: string[] }>> = {
+  'garmin-non-relie': { titre: 'intervals.icu n’a pas accès aux données de santé de ta Garmin.', etapes: [`${DANS_INTERVALS} : reconnecte Garmin et accepte toutes les autorisations.`, `${DANS_INTERVALS} : coche « Download wellness data » et « Steps ».`, APRES] },
+  'bien-etre-coupe': { titre: 'La case qui laisse passer les pas est décochée dans intervals.icu.', etapes: [`${DANS_INTERVALS} : coche « Download wellness data », puis « Steps » dans la liste.`, GARMIN_CONNECT, APRES] },
+  'pas-decoches': { titre: 'intervals.icu reçoit tes données de santé, mais les pas ne sont pas cochés.', etapes: [`${DANS_INTERVALS} : ajoute « Steps » à la liste des données de bien-être (« wellness »).`, APRES] },
+  'sans-pas': { titre: 'intervals.icu répond, mais n’a aucun pas pour toi.', etapes: [GARMIN_CONNECT, `${DANS_INTERVALS} : vérifie que « Download wellness data » et « Steps » sont cochés.`, APRES, 'Toujours rien demain ? Déconnecte puis reconnecte Garmin dans intervals.icu.'] },
+};
+const jourLong = (x: string) => new Date(`${x}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
 export function Pas() {
   const d = useDonnees(async () => {
@@ -19,6 +32,8 @@ export function Pas() {
   const { jours, etat, connectee, poids, habituel } = d;
   const auj = jour();
   const pas = jours[auj];
+  const { cause, dernier } = causePas(etat, auj);
+  const aide = AIDE[cause];
   const semaine = Array.from({ length: 7 }, (_, i) => decaler(auj, i - 6));
   const max = Math.max(1, habituel, ...semaine.map((x) => jours[x] ?? 0));
   // Moyenne sur les jours terminés : aujourd'hui, encore en cours, la ferait baisser
@@ -61,18 +76,25 @@ export function Pas() {
       {connectee ? (
         <section class="card col" style="gap:8px">
           <div class="between">
-            <div class="carte-titre" style="margin:0;gap:8px">Montre Garmin<span class={`tag${etat?.erreur ? ' neutre' : ''}`}>{etat?.erreur ? 'Souci' : 'Connectée'}</span></div>
+            <div class="carte-titre" style="margin:0;gap:8px">Montre Garmin<span class={`tag${cause === 'recus' ? '' : ' neutre'}`}>{etat?.erreur ? 'Souci' : aide ? 'Réglage à faire' : cause === 'retard' ? 'En attente' : 'Connectée'}</span></div>
             <button class="lien petit" disabled={attente} onClick={actualiser}>{attente ? 'Lecture…' : 'Actualiser'}</button>
           </div>
           {etat?.erreur && <div class="petit" style="color:var(--bad-fg)">{etat.erreur}</div>}
           <div class="muted petit">
             {etat?.verifieLe ? `Dernière vérification à ${heure(etat.verifieLe)}` : 'Pas encore vérifié'}{etat?.envoyeLe ? ` · données du jour reçues à ${heure(etat.envoyeLe)}` : ''}. L’appli vérifie toutes les 5 minutes quand elle est ouverte.
           </div>
-          <div class="muted petit">
-            {etat && !Object.keys(etat.jours).length
-              ? 'Aucun pas reçu : dans intervals.icu › Settings › Garmin, vérifie que les données de bien-être (« wellness ») et les pas (« steps ») sont activés.'
-              : 'Le chiffre est en retard sur ta montre ? Ouvre Garmin Connect pour qu’elle se synchronise.'}
-          </div>
+          {aide ? (
+            <div class="inner col" style="gap:8px;padding:12px 14px">
+              <b class="petit">{aide.titre}</b>
+              {aide.etapes.map((x, i) => <div class="petit" key={i}><b>{i + 1}.</b> {x}</div>)}
+              <a class="btn contour petit" href={LIEN_INTERVALS} target="_blank" rel="noopener">Ouvrir les réglages intervals.icu</a>
+            </div>
+          ) : (
+            <div class="muted petit">
+              {cause === 'retard' && dernier ? `Derniers pas reçus : ${jourLong(dernier)}. ` : ''}
+              C’est Garmin qui décide quand il envoie tes pas, plusieurs fois par jour et pas en continu. Pour l’aider, ouvre Garmin Connect et laisse la montre se synchroniser.
+            </div>
+          )}
         </section>
       ) : (
         <section class="card col" style="gap:8px">

@@ -9,7 +9,11 @@ export interface PasMontre {
   verifieLe: number;       // dernière lecture réussie d'intervals.icu
   envoyeLe?: number;       // dernier envoi de Garmin pour aujourd'hui
   erreur?: string;
+  recus?: number;          // jours renvoyés par intervals.icu à la dernière lecture (avec ou sans pas)
+  garmin?: ReglagesGarmin; // relu seulement quand les pas du jour manquent
 }
+/** Réglages Garmin côté intervals.icu ; undefined = intervals.icu ne l'a pas dit. */
+export interface ReglagesGarmin { relie?: boolean; bienEtre?: boolean; pasCoches?: boolean }
 interface PasSaisis { jours: Record<string, number>; maj: number }
 
 export const lirePasMontre = () => lire<PasMontre>('pas');
@@ -29,3 +33,17 @@ export async function pasParDate(): Promise<Record<string, number>> {
 /** Mêmes hypothèses que le calcul de la dépense : foulée ≈ 0,72 m, ≈ 0,5 kcal par kg et par km. */
 export const kmPas = (pas: number) => pas * 0.00072;
 export const kcalPas = (pas: number, poids: number) => kmPas(pas) * poids * 0.5;
+
+export type CausePas = 'recus' | 'erreur' | 'jamais-lu' | 'garmin-non-relie' | 'bien-etre-coupe' | 'pas-decoches' | 'sans-pas' | 'retard';
+
+/** Pourquoi les pas de la montre manquent aujourd'hui. */
+export function causePas(e: PasMontre | undefined | null, auj: string): { cause: CausePas; dernier?: string } {
+  const dernier = Object.keys(e?.jours ?? {}).sort().pop();
+  if (e?.erreur) return { cause: 'erreur', dernier };
+  if (!e?.verifieLe) return { cause: 'jamais-lu' };
+  if (e.jours[auj] !== undefined) return { cause: 'recus', dernier };
+  if (e.garmin?.relie === false) return { cause: 'garmin-non-relie', dernier };
+  if (e.garmin?.bienEtre === false) return { cause: 'bien-etre-coupe', dernier };
+  if (e.garmin?.pasCoches === false) return { cause: 'pas-decoches', dernier };
+  return { cause: dernier ? 'retard' : 'sans-pas', dernier };
+}

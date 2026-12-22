@@ -7,7 +7,7 @@ import { debrief, decaler, lundi, objectifsCourants, poidsActuel, prochaineRouti
 import { tendancePoids, totaux } from '../lib/objectifs';
 import { REPAS } from '../lib/types';
 import { Icone, JaugeMacro, MACROS, fmt, pct, useDonnees } from '../ui/base';
-import { kmPas, lirePasMontre, pasParDate } from '../lib/pas';
+import { causePas, kmPas, lirePasMontre, pasParDate } from '../lib/pas';
 import { Regularite, lancer } from './Muscu';
 import { heure } from './Pas';
 
@@ -121,7 +121,7 @@ export function Accueil() {
           <div class="carte-titre">Pas{pasMontre?.verifieLe ? <span class="tag neutre">vérifié à {heure(pasMontre.verifieLe)}</span> : null}</div>
           <div class="chiffre">{pasJour !== undefined ? fmt(pasJour) : '–'}<small> pas</small></div>
           <div class="jauge kcal"><div style={{ width: pct(pasJour ?? 0, obj.profil.pasParJour) }} /></div>
-          <div class="muted petit">{pasJour !== undefined ? `≈ ${fmt(kmPas(pasJour), 1)} km · d’habitude ${fmt(obj.profil.pasParJour)} par jour` : 'Connecte ta montre ou saisis tes pas'}</div>
+          <div class="muted petit">{pasJour !== undefined ? `≈ ${fmt(kmPas(pasJour), 1)} km · d’habitude ${fmt(obj.profil.pasParJour)} par jour` : !pasMontre ? 'Connecte ta montre ou saisis tes pas' : pasMontre.erreur ? 'Souci avec la montre : touche pour voir' : ['retard', 'jamais-lu'].includes(causePas(pasMontre, jour()).cause) ? 'Garmin n’a pas encore envoyé ceux d’aujourd’hui' : 'Un réglage bloque tes pas : touche pour voir lequel'}</div>
         </a>
 
         {/* Prochaine séance */}

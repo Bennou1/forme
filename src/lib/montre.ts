@@ -2,7 +2,7 @@
 // Une seule clé API, copiée par Ben depuis intervals.icu › Settings › Developer Settings.
 // Elle voyage chiffrée par la synchro (une connexion suffit pour l'iPhone et le Mac), jamais dans un fichier de sauvegarde.
 import { db, ecrire, lire, signaler } from './db';
-import { ecrirePasMontre, lirePasMontre } from './pas';
+import { ecrirePasMontre, lirePasMontre, type ReglagesGarmin } from './pas';
 import type { Course, TypeCourse } from './types';
 
 export interface ReglagesMontre {
@@ -95,7 +95,26 @@ export async function importerMontre(premiereFois = false) {
 
 let pasEnCours = false;
 
-/** Relit les pas (3 mois la première fois, puis 7 jours). On ne demande que ce champ, pas les autres données de santé. */
+interface JourBienEtre { id: string; steps?: number | string | null; updated?: string }
+
+/** Réglages Garmin du compte intervals.icu : ils disent pourquoi les pas n'arrivent pas. */
+async function lireReglagesGarmin(r: ReglagesMontre): Promise<ReglagesGarmin | undefined> {
+  const rep = await fetch(`${API}/athlete/${encodeURIComponent(r.athlete)}`, { headers: entetes(r), cache: 'no-store' });
+  if (!rep.ok) return undefined;
+  const a = await rep.json();
+  const oui = (x: unknown) => (typeof x === 'boolean' ? x : undefined);
+  const cles: unknown = a.icu_garmin_wellness_keys;
+  return {
+    relie: oui(a.icu_garmin_health),
+    bienEtre: oui(a.icu_garmin_download_wellness),
+    pasCoches: Array.isArray(cles) && cles.length ? cles.some((c) => /steps/i.test(String(c))) : undefined,
+  };
+}
+
+/**
+ * Relit les pas : 3 mois tant qu'aucun n'est arrivé, puis depuis le dernier jour reçu (une semaine au moins).
+ * Si ceux du jour manquent, lit aussi les réglages Garmin pour pouvoir dire pourquoi.
+ */
 export async function importerPas() {
   if (pasEnCours || !navigator.onLine) return;
   const r = await lireMontre();
@@ -104,17 +123,29 @@ export async function importerPas() {
   const avant = await lirePasMontre();
   try {
     const auj = jourLocal(new Date());
-    const depuis = jourLocal(new Date(Date.now() - (avant?.verifieLe ? 7 : 90) * 86400000));
-    const rep = await fetch(`${API}/athlete/${encodeURIComponent(r.athlete)}/wellness?oldest=${depuis}&newest=${auj}&fields=id,steps,updated`, { headers: entetes(r), cache: 'no-store' });
-    if (!rep.ok) throw new Error(erreurHttp(rep.status));
+    const dernier = Object.keys(avant?.jours ?? {}).sort().pop();
+    const ecart = dernier ? Math.round((Date.parse(auj) - Date.parse(dernier)) / 86400000) + 2 : 90;
+    const lireJours = async (jours: number, champs: string) => {
+      const depuis = jourLocal(new Date(Date.now() - jours * 86400000));
+      const rep = await fetch(`${API}/athlete/${encodeURIComponent(r.athlete)}/wellness?oldest=${depuis}&newest=${auj}${champs}`, { headers: entetes(r), cache: 'no-store' });
+      if (!rep.ok) throw new Error(erreurHttp(rep.status));
+      return (await rep.json()) as JourBienEtre[];
+    };
+    const nbPas = (x: JourBienEtre) => (x.steps === null || x.steps === undefined || x.steps === '' ? NaN : Number(x.steps));
+    let lus = await lireJours(Math.min(90, Math.max(7, ecart)), '&fields=id,steps,updated');
+    // Aucun pas : on redemande une fois sans filtre, au cas où le filtre cacherait la valeur.
+    if (!dernier && !lus.some((x) => nbPas(x) >= 0)) lus = await lireJours(14, '');
     const jours = { ...avant?.jours };
     let envoyeLe: number | undefined;
-    for (const x of (await rep.json()) as { id: string; steps?: number | null; updated?: string }[]) {
-      if (typeof x.steps !== 'number') continue;
-      jours[x.id] = x.steps;
+    for (const x of lus) {
+      const n = nbPas(x);
+      if (!(n >= 0)) continue;
+      jours[x.id] = n;
       if (x.id === auj) envoyeLe = Date.parse(x.updated ?? '') || undefined;
     }
-    await ecrirePasMontre({ jours, envoyeLe, verifieLe: Date.now() });
+    const garmin = jours[auj] === undefined ? await lireReglagesGarmin(r).catch(() => undefined) : undefined;
+    if ((await lireMontre())?.cle !== r.cle) return;   // montre déconnectée entre-temps
+    await ecrirePasMontre({ jours, envoyeLe, verifieLe: Date.now(), recus: lus.length, garmin });
   } catch (e) {
     const erreur = e instanceof TypeError ? 'Pas de connexion à intervals.icu pour l’instant.' : (e as Error).message;
     if (avant?.erreur !== erreur) await ecrirePasMontre({ jours: {}, verifieLe: 0, ...avant, erreur });
